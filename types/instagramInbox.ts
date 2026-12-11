@@ -61,4 +61,20 @@ export interface InstagramDmStatus {
   configured: boolean;
   login_type: string | null;
   ig_username: string | null;
+  page_id?: string | null;
+  /** False when Meta is not delivering this account's DMs (subscription failed or dropped). */
+  webhook_subscribed?: boolean | null;
+  message?: string | null;
 }
+
+/** Reasons the connect redirect can carry back in `?instagram_dm=error&reason=`. */
+export const INSTAGRAM_DM_CONNECT_ERRORS: Record<string, string> = {
+  access_denied: 'You cancelled the Facebook login, so nothing was connected.',
+  missing_state_or_code: 'The login link expired or was opened in another workspace. Start again from here.',
+  token_exchange_failed: 'Facebook did not confirm the login. Try again in a minute.',
+  no_pages: 'That Facebook login has no Pages. Instagram DMs come through the Page your Instagram account is linked to.',
+  no_linked_instagram_account:
+    'None of your Pages has an Instagram professional account linked. Link one in Instagram settings, then try again.',
+  account_connected_to_another_org:
+    'That Instagram account is already connected to another Sweep workspace. Disconnect it there first.',
+};

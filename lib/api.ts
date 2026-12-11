@@ -2816,6 +2816,21 @@ class ApiClient {
     return response.data as import('@/types/instagramInbox').InstagramDmStatus;
   }
 
+  async connectInstagramDm() {
+    const response = await this.client.get('/instagram-dm/connect');
+    return response.data as { redirect_url: string };
+  }
+
+  async resubscribeInstagramDm() {
+    const response = await this.client.post('/instagram-dm/resubscribe');
+    return response.data as import('@/types/instagramInbox').InstagramDmStatus;
+  }
+
+  async disconnectInstagramDm() {
+    const response = await this.client.delete('/instagram-dm/disconnect');
+    return response.data as { ok: boolean; connected: boolean };
+  }
+
   async getInstagramInboxThreads(params: { filter?: import('@/types/instagramInbox').InboxFilter; limit?: number; offset?: number }) {
     const response = await this.client.get('/instagram-dm/inbox/threads', { params });
     return response.data as import('@/types/instagramInbox').InboxThreadList;
