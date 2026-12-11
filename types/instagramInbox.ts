@@ -64,11 +64,14 @@ export interface InstagramDmStatus {
   page_id?: string | null;
   /** False when Meta is not delivering this account's DMs (subscription failed or dropped). */
   webhook_subscribed?: boolean | null;
+  /** The server can run Instagram Login (no Facebook Page needed). */
+  instagram_login_available?: boolean;
   message?: string | null;
 }
 
 /** Reasons the connect redirect can carry back in `?instagram_dm=error&reason=`. */
 export const INSTAGRAM_DM_CONNECT_ERRORS: Record<string, string> = {
+  no_ig_user_id: 'Instagram did not return the account. Try again.',
   access_denied: 'You cancelled the Facebook login, so nothing was connected.',
   missing_state_or_code: 'The login link expired or was opened in another workspace. Start again from here.',
   token_exchange_failed: 'Facebook did not confirm the login. Try again in a minute.',

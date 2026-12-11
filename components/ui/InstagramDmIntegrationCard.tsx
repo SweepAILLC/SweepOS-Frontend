@@ -26,7 +26,7 @@ export default function InstagramDmIntegrationCard({
 }) {
   const [status, setStatus] = useState<InstagramDmStatus | null>(null);
   const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState<'connect' | 'resubscribe' | 'disconnect' | null>(null);
+  const [busy, setBusy] = useState<'connect' | 'connect_fb' | 'resubscribe' | 'disconnect' | null>(null);
   const [error, setError] = useState<string | null>(initialError);
   const [notice, setNotice] = useState<string | null>(null);
   const changed = useRef(onConnectionChange);
@@ -47,11 +47,13 @@ export default function InstagramDmIntegrationCard({
     void load();
   }, [load]);
 
-  const connect = async () => {
-    setBusy('connect');
+  /** Instagram Login is the simple path (no Facebook Page); Facebook Login is the fallback. */
+  const connect = async (via: 'instagram' | 'facebook' = 'instagram') => {
+    setBusy(via === 'instagram' ? 'connect' : 'connect_fb');
     setError(null);
     try {
-      const { redirect_url } = await apiClient.connectInstagramDm();
+      const { redirect_url } =
+        via === 'instagram' ? await apiClient.connectInstagramDmWithInstagram() : await apiClient.connectInstagramDm();
       window.location.href = redirect_url;
     } catch (e) {
       setError(formatApiError(e, 'Could not start the Facebook login'));
@@ -123,7 +125,7 @@ export default function InstagramDmIntegrationCard({
           <p className={muted}>
             {status?.configured === false
               ? 'The Meta app is not configured on the server. Contact Sweep support.'
-              : 'Not connected yet. You will log in with the Facebook account that manages your Instagram professional account’s Page.'}
+              : 'Not connected yet. You will log in with your Instagram professional account (Business or Creator).'}
           </p>
         )}
       </div>
@@ -147,10 +149,10 @@ export default function InstagramDmIntegrationCard({
             <button
               type="button"
               disabled={!canManage || busy !== null}
-              onClick={() => void connect()}
+              onClick={() => void connect(status?.login_type === 'facebook_login_for_business' ? 'facebook' : 'instagram')}
               className="rounded-lg border-2 border-zinc-300 px-4 py-2 text-sm font-semibold text-zinc-800 disabled:opacity-50 dark:border-zinc-600 dark:text-zinc-200"
             >
-              {busy === 'connect' ? 'Redirecting…' : 'Reconnect'}
+              {busy === 'connect' || busy === 'connect_fb' ? 'Redirecting…' : 'Reconnect'}
             </button>
             <button
               type="button"
@@ -162,14 +164,26 @@ export default function InstagramDmIntegrationCard({
             </button>
           </>
         ) : (
-          <button
-            type="button"
-            disabled={!canManage || busy !== null || status?.configured === false}
-            onClick={() => void connect()}
-            className="glass-button rounded-lg px-4 py-2 text-sm font-semibold disabled:opacity-50"
-          >
-            {busy === 'connect' ? 'Redirecting…' : 'Connect with Facebook'}
-          </button>
+          <>
+            {status?.instagram_login_available !== false ? (
+              <button
+                type="button"
+                disabled={!canManage || busy !== null}
+                onClick={() => void connect('instagram')}
+                className="glass-button rounded-lg px-4 py-2 text-sm font-semibold disabled:opacity-50"
+              >
+                {busy === 'connect' ? 'Redirecting…' : 'Connect with Instagram'}
+              </button>
+            ) : null}
+            <button
+              type="button"
+              disabled={!canManage || busy !== null || status?.configured === false}
+              onClick={() => void connect('facebook')}
+              className="rounded-lg border-2 border-zinc-300 px-4 py-2 text-sm font-semibold text-zinc-800 disabled:opacity-50 dark:border-zinc-600 dark:text-zinc-200"
+            >
+              {busy === 'connect_fb' ? 'Redirecting…' : 'Use a Facebook Page instead'}
+            </button>
+          </>
         )}
       </div>
       {!canManage ? (

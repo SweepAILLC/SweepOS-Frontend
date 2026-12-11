@@ -2821,6 +2821,11 @@ class ApiClient {
     return response.data as { redirect_url: string };
   }
 
+  async connectInstagramDmWithInstagram() {
+    const response = await this.client.get('/instagram-dm/connect-instagram-login');
+    return response.data as { redirect_url: string };
+  }
+
   async resubscribeInstagramDm() {
     const response = await this.client.post('/instagram-dm/resubscribe');
     return response.data as import('@/types/instagramInbox').InstagramDmStatus;
