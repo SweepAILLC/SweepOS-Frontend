@@ -17,14 +17,17 @@ const panel =
 export default function InstagramDmIntegrationCard({
   canManage,
   onConnectionChange,
+  initialError = null,
 }: {
   canManage: boolean;
   onConnectionChange?: () => void;
+  /** A failed connect's reason, from the OAuth return URL. */
+  initialError?: string | null;
 }) {
   const [status, setStatus] = useState<InstagramDmStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<'connect' | 'resubscribe' | 'disconnect' | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(initialError);
   const [notice, setNotice] = useState<string | null>(null);
   const changed = useRef(onConnectionChange);
   changed.current = onConnectionChange;

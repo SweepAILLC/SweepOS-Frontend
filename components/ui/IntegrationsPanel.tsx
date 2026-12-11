@@ -286,6 +286,7 @@ export default function IntegrationsPanel() {
   const [ghlSummary, setGhlSummary] = useState<GhlStatus | null>(null);
   const [closeloopSummary, setCloseloopSummary] = useState<CloseloopStatus | null>(null);
   const [instagramDmSummary, setInstagramDmSummary] = useState<InstagramDmStatus | null>(null);
+  const [instagramDmReturnError, setInstagramDmReturnError] = useState<string | null>(null);
   const refreshInstagramDmSummary = useCallback(async () => {
     setInstagramDmSummary(await apiClient.getInstagramDmStatus().catch(() => null));
   }, []);
@@ -636,7 +637,8 @@ export default function IntegrationsPanel() {
     } else if (params.get('instagram_dm') === 'error') {
       consumedOauthReturnRef.current = true;
       const reason = params.get('reason') || '';
-      setError(INSTAGRAM_DM_CONNECT_ERRORS[reason] || 'Instagram DM connect failed. Try again.');
+      // Shown inside the card: the panel's own load() clears the page-level error.
+      setInstagramDmReturnError(INSTAGRAM_DM_CONNECT_ERRORS[reason] || 'Instagram DM connect failed. Try again.');
       setModal('instagram_dm');
     }
     if (params.get('meta_ads') === 'connected') {
@@ -1388,11 +1390,18 @@ export default function IntegrationsPanel() {
       )}
 
       {modal === 'instagram_dm' && (
-        <SquareModalShell title="Instagram DMs" onClose={() => setModal(null)}>
+        <SquareModalShell
+          title="Instagram DMs"
+          onClose={() => {
+            setModal(null);
+            setInstagramDmReturnError(null);
+          }}
+        >
           <div className="flex min-h-0 flex-col space-y-5">
             <InstagramDmIntegrationCard
               canManage={canManageIntegrations}
               onConnectionChange={refreshInstagramDmSummary}
+              initialError={instagramDmReturnError}
             />
           </div>
         </SquareModalShell>
