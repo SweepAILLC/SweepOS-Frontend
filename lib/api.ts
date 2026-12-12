@@ -2863,6 +2863,15 @@ class ApiClient {
     return response.data as { tags: string[] };
   }
 
+  /** One DM attachment as a blob (streamed from Meta's CDN by the backend). */
+  async getInstagramDmMedia(threadId: string, messageId: string, index: number) {
+    const response = await this.client.get(
+      `/instagram-dm/inbox/threads/${encodeURIComponent(threadId)}/messages/${encodeURIComponent(messageId)}/media/${index}`,
+      { responseType: 'blob' },
+    );
+    return response.data as Blob;
+  }
+
   async getInstagramInboxTags() {
     const response = await this.client.get('/instagram-dm/inbox/tags');
     return response.data as { tags: string[] };

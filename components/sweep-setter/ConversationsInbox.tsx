@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiClient } from '@/lib/api';
 import {
   INBOX_STAGES,
+  type InboxAttachment,
   type InboxFilter,
   type InboxStage,
   type InboxStats,
@@ -54,6 +55,138 @@ const STAGE_CLASS: Record<InboxStage, string> = {
   closed: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
 };
 const MAX_TEXT = 1000;
+
+/** What a message without text shows in the thread list. */
+const MEDIA_LABEL: Record<string, string> = {
+  audio: 'Voice message',
+  image: 'Photo',
+  video: 'Video',
+  file: 'File',
+  share: 'Shared a post',
+  ig_post: 'Shared a post',
+  ig_reel: 'Shared a reel',
+  reel: 'Shared a reel',
+  story_mention: 'Mentioned you in their story',
+  story_reply: 'Replied to your story',
+  template: 'Link',
+  like_heart: '❤️',
+  fallback: 'Link',
+  unavailable: 'Attachment',
+  media: 'Attachment',
+};
+
+function previewText(t: InboxThread): string {
+  if (t.last_message_preview) return t.last_message_preview;
+  return (t.last_message_type && MEDIA_LABEL[t.last_message_type]) || 'Attachment';
+}
+
+/** Photo, video, voice note or file, fetched through the backend when the thread is open. */
+function MediaAttachment({
+  threadId,
+  messageId,
+  a,
+  outbound,
+}: {
+  threadId: string;
+  messageId: string;
+  a: InboxAttachment;
+  outbound: boolean;
+}) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [kind, setKind] = useState<string>('');
+  const [failed, setFailed] = useState<string | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    let objectUrl: string | null = null;
+    apiClient
+      .getInstagramDmMedia(threadId, messageId, a.index)
+      .then((blob) => {
+        if (!live) return;
+        objectUrl = URL.createObjectURL(blob);
+        setKind(blob.type);
+        setUrl(objectUrl);
+      })
+      .catch((e) => {
+        if (!live) return;
+        const status = (e as { response?: { status?: number } })?.response?.status;
+        setFailed(status === 410 ? 'No longer available on Instagram' : 'Could not load attachment');
+      });
+    return () => {
+      live = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [threadId, messageId, a.index]);
+
+  const label = MEDIA_LABEL[a.type] || 'Attachment';
+  if (failed) return <p className="text-xs italic opacity-70">{label}: {failed}</p>;
+  if (!url) return <p className="text-xs italic opacity-70">Loading {label.toLowerCase()}…</p>;
+  if (kind.startsWith('image/')) {
+    return (
+      <a href={url} target="_blank" rel="noopener noreferrer" className="block">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={url} alt={a.title || label} className="max-h-72 max-w-full rounded-lg object-contain" />
+      </a>
+    );
+  }
+  if (kind.startsWith('video/')) {
+    return a.type === 'audio' ? (
+      <audio controls src={url} className="w-64 max-w-full" />
+    ) : (
+      <video controls src={url} className="max-h-72 max-w-full rounded-lg" />
+    );
+  }
+  if (kind.startsWith('audio/')) return <audio controls src={url} className="w-64 max-w-full" />;
+  return (
+    <a
+      href={url}
+      download="instagram-attachment"
+      className={`text-xs underline ${outbound ? 'text-violet-100' : 'text-violet-700 dark:text-violet-300'}`}
+    >
+      Download {label.toLowerCase()}
+    </a>
+  );
+}
+
+function MessageAttachments({
+  threadId,
+  messageId,
+  items,
+  outbound,
+}: {
+  threadId: string;
+  messageId: string;
+  items: InboxAttachment[];
+  outbound: boolean;
+}) {
+  return (
+    <div className="space-y-1.5">
+      {items.map((a) => {
+        if (a.type === 'template') {
+          return (
+            <div key={a.index} className={`rounded-lg border px-2.5 py-1.5 text-xs ${outbound ? 'border-white/30' : 'border-gray-300/70 dark:border-white/15'}`}>
+              <p className="font-semibold">{a.title || 'Link'}</p>
+              {a.link ? (
+                <a href={a.link} target="_blank" rel="noopener noreferrer nofollow" className="break-all underline opacity-90">
+                  {a.link.replace(/^https:\/\//, '').slice(0, 60)}
+                </a>
+              ) : null}
+            </div>
+          );
+        }
+        if (a.type === 'like_heart') return <span key={a.index} className="text-2xl">❤️</span>;
+        return (
+          <div key={a.index}>
+            {['share', 'ig_post', 'ig_reel', 'reel', 'story_mention', 'story'].includes(a.type) ? (
+              <p className="mb-1 text-[11px] opacity-80">{a.type === 'story' ? 'Your story' : MEDIA_LABEL[a.type]}{a.title ? `: ${a.title}` : ''}</p>
+            ) : null}
+            <MediaAttachment threadId={threadId} messageId={messageId} a={a} outbound={outbound} />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 function apiError(e: unknown, fallback: string): string {
   const detail = (e as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
@@ -158,7 +291,7 @@ function ThreadRow({ t, active, onOpen }: { t: InboxThread; active: boolean; onO
       </div>
       <p className="mt-0.5 truncate text-xs text-gray-600 dark:text-gray-400">
         {t.last_direction === 'outbound' ? 'You: ' : ''}
-        {t.last_message_preview || 'No text (photo, voice note or sticker)'}
+        {previewText(t)}
       </p>
       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
         {t.source_type ? (
@@ -420,7 +553,14 @@ function ThreadView({
                   : 'bg-gray-100 text-gray-900 dark:bg-white/10 dark:text-gray-100'
               }`}
             >
-              <p className="whitespace-pre-wrap break-words">{m.text || <em className="opacity-70">{m.message_type || 'attachment'}</em>}</p>
+              {m.attachments.length ? (
+                <MessageAttachments threadId={t.id} messageId={m.id} items={m.attachments} outbound={m.direction === 'outbound'} />
+              ) : null}
+              {m.text ? (
+                <p className={`whitespace-pre-wrap break-words ${m.attachments.length ? 'mt-1.5' : ''}`}>{m.text}</p>
+              ) : !m.attachments.length ? (
+                <em className="text-xs opacity-70">{(m.message_type && MEDIA_LABEL[m.message_type]) || 'Attachment'}{m.message_type === 'unavailable' ? ' (not available from Instagram)' : ''}</em>
+              ) : null}
               <p className={`mt-1 text-[10px] ${m.direction === 'outbound' ? 'text-violet-100' : 'text-gray-500'}`}>{fmtTime(m.sent_at)}</p>
             </div>
           </div>
@@ -514,6 +654,7 @@ export default function ConversationsInbox({
           last_direction: 'outbound',
           last_message_at: m.sent_at,
           last_message_preview: m.text,
+          last_message_type: m.message_type,
           awaiting_reply: false,
         });
       }

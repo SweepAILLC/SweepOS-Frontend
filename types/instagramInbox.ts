@@ -14,6 +14,8 @@ export interface InboxThread {
   last_message_at: string | null;
   last_inbound_at: string | null;
   last_direction: 'inbound' | 'outbound' | null;
+  /** text, audio, image, video, share, story_mention, template, ... */
+  last_message_type: string | null;
   last_message_preview: string | null;
   message_count: number;
   /** The lead wrote last. */
@@ -53,10 +55,19 @@ export interface InboxThreadList {
 export interface InboxMessage {
   id: string;
   direction: 'inbound' | 'outbound';
-  sent_by: 'lead' | 'business' | null;
+  sent_by: 'lead' | 'business' | 'human_sweep' | null;
   sent_at: string;
   message_type: string | null;
   text: string | null;
+  attachments: InboxAttachment[];
+}
+
+/** One attachment. Files stream through /media/{index}; only link cards carry a link. */
+export interface InboxAttachment {
+  index: number;
+  type: string;
+  title: string | null;
+  link: string | null;
 }
 
 export interface InboxThreadDetail {
