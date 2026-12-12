@@ -224,6 +224,20 @@ function MessageAttachments({
           );
         }
         if (a.type === 'like_heart') return <span key={a.index} className="text-2xl">❤️</span>;
+        if (!a.has_media) {
+          const label = MEDIA_LABEL[a.type] || 'Attachment';
+          return (
+            <div key={a.index} className={`rounded-lg border px-2.5 py-1.5 text-xs ${outbound ? 'border-white/30' : 'border-gray-300/70 dark:border-white/15'}`}>
+              <p className="font-semibold">{label}</p>
+              {a.title ? <p className="mt-0.5 line-clamp-3 opacity-90">{a.title}</p> : null}
+              {a.link ? (
+                <a href={a.link} target="_blank" rel="noopener noreferrer nofollow" className="mt-1 inline-block font-semibold underline">
+                  Open on Instagram
+                </a>
+              ) : null}
+            </div>
+          );
+        }
         return (
           <div key={a.index}>
             {['share', 'ig_post', 'ig_reel', 'reel', 'story_mention', 'story'].includes(a.type) ? (

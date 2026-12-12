@@ -70,6 +70,8 @@ export interface InboxAttachment {
   type: string;
   title: string | null;
   link: string | null;
+  /** A file the backend can stream; false for link cards and shared reels/posts (instagram.com links). */
+  has_media: boolean;
 }
 
 export interface InboxThreadDetail {
