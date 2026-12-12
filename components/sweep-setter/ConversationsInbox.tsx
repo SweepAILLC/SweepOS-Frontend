@@ -516,7 +516,9 @@ function Composer({
   if (thread.reply_window === 'closed') {
     return (
       <p className="border-t border-gray-200/60 dark:border-white/5 px-4 py-3 text-[11px] text-gray-500">
-        More than 7 days since their last message. Instagram only lets you reply once they message you again.
+        {thread.last_inbound_at
+          ? 'More than 7 days since their last message. Instagram only lets you reply once they message you again.'
+          : 'They have not messaged you yet. Instagram only lets you reply once they do.'}
       </p>
     );
   }
