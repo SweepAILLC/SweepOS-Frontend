@@ -2872,6 +2872,13 @@ class ApiClient {
     return response.data as Blob;
   }
 
+  async transcribeInstagramDm(threadId: string, messageId: string) {
+    const response = await this.client.post(
+      `/instagram-dm/inbox/threads/${encodeURIComponent(threadId)}/messages/${encodeURIComponent(messageId)}/transcript`,
+    );
+    return response.data as { transcript: string };
+  }
+
   async getInstagramInboxTags() {
     const response = await this.client.get('/instagram-dm/inbox/tags');
     return response.data as { tags: string[] };

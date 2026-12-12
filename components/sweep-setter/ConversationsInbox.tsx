@@ -148,16 +148,65 @@ function MediaAttachment({
   );
 }
 
+/** Transcript under a voice note: made on request (Whisper), then kept. */
+function VoiceTranscript({
+  threadId,
+  messageId,
+  initial,
+  outbound,
+}: {
+  threadId: string;
+  messageId: string;
+  initial: string | null;
+  outbound: boolean;
+}) {
+  const [text, setText] = useState<string | null>(initial);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (text !== null) {
+    return (
+      <p className={`mt-1.5 border-l-2 pl-2 text-xs italic ${outbound ? 'border-white/40' : 'border-gray-300 dark:border-white/20'}`}>
+        {text || '(no speech)'}
+      </p>
+    );
+  }
+  return (
+    <div className="mt-1">
+      <button
+        type="button"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          setError(null);
+          try {
+            setText((await apiClient.transcribeInstagramDm(threadId, messageId)).transcript);
+          } catch (e) {
+            setError(apiError(e, 'Could not transcribe.'));
+          } finally {
+            setBusy(false);
+          }
+        }}
+        className={`text-[11px] font-semibold underline disabled:opacity-60 ${outbound ? 'text-violet-100' : 'text-violet-700 dark:text-violet-300'}`}
+      >
+        {busy ? 'Transcribing…' : 'Transcribe'}
+      </button>
+      {error ? <p className="text-[11px] text-red-600 dark:text-red-300">{error}</p> : null}
+    </div>
+  );
+}
+
 function MessageAttachments({
   threadId,
   messageId,
   items,
   outbound,
+  transcript,
 }: {
   threadId: string;
   messageId: string;
   items: InboxAttachment[];
   outbound: boolean;
+  transcript: string | null;
 }) {
   return (
     <div className="space-y-1.5">
@@ -181,6 +230,9 @@ function MessageAttachments({
               <p className="mb-1 text-[11px] opacity-80">{a.type === 'story' ? 'Your story' : MEDIA_LABEL[a.type]}{a.title ? `: ${a.title}` : ''}</p>
             ) : null}
             <MediaAttachment threadId={threadId} messageId={messageId} a={a} outbound={outbound} />
+            {a.type === 'audio' ? (
+              <VoiceTranscript threadId={threadId} messageId={messageId} initial={transcript} outbound={outbound} />
+            ) : null}
           </div>
         );
       })}
@@ -554,7 +606,13 @@ function ThreadView({
               }`}
             >
               {m.attachments.length ? (
-                <MessageAttachments threadId={t.id} messageId={m.id} items={m.attachments} outbound={m.direction === 'outbound'} />
+                <MessageAttachments
+                  threadId={t.id}
+                  messageId={m.id}
+                  items={m.attachments}
+                  outbound={m.direction === 'outbound'}
+                  transcript={m.transcript}
+                />
               ) : null}
               {m.text ? (
                 <p className={`whitespace-pre-wrap break-words ${m.attachments.length ? 'mt-1.5' : ''}`}>{m.text}</p>

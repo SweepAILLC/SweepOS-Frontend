@@ -60,6 +60,8 @@ export interface InboxMessage {
   message_type: string | null;
   text: string | null;
   attachments: InboxAttachment[];
+  /** Voice note transcript, once someone has asked for it. */
+  transcript: string | null;
 }
 
 /** One attachment. Files stream through /media/{index}; only link cards carry a link. */
