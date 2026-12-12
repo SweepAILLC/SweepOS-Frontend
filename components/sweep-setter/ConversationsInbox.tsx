@@ -109,7 +109,7 @@ function SetterBanner({
         </p>
         <p className="text-xs text-gray-600 dark:text-gray-300">
           {stats && stats.threads > 0
-            ? `Last ${stats.days} days: ${stats.threads} conversations, ${missed} missed the 24-hour reply window, ${stats.ad_threads_awaiting_reply} from ads still unanswered, median first reply ${fmtMinutes(stats.median_first_reply_minutes)}.`
+            ? `Last ${stats.days} days: ${stats.threads} ${stats.threads === 1 ? 'conversation' : 'conversations'}, ${missed} missed the 24-hour reply window, ${stats.ad_threads_awaiting_reply} from ads still unanswered, median first reply ${fmtMinutes(stats.median_first_reply_minutes)}.`
             : 'SWEEP Setter replies, qualifies and books calls from your DMs.'}
         </p>
       </div>
