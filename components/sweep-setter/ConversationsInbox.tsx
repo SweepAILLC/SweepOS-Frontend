@@ -1,14 +1,16 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiClient } from '@/lib/api';
-import type {
-  InboxFilter,
-  InboxStats,
-  InboxThread,
-  InboxThreadDetail,
-  InstagramDmStatus,
-  ThreadSource,
+import {
+  INBOX_STAGES,
+  type InboxFilter,
+  type InboxStage,
+  type InboxStats,
+  type InboxThread,
+  type InboxThreadDetail,
+  type InstagramDmStatus,
+  type ThreadSource,
 } from '@/types/instagramInbox';
 import type { SweepSetterStatus } from '@/types/sweepSetter';
 
@@ -41,6 +43,22 @@ const STARTED_FROM: Record<ThreadSource, string> = {
   story: 'Started from a story reply',
   dm: 'Started as a direct message',
 };
+
+const STAGE_LABEL = Object.fromEntries(INBOX_STAGES.map((s) => [s.key, s.label])) as Record<InboxStage, string>;
+const STAGE_CLASS: Record<InboxStage, string> = {
+  cold_lead: 'bg-slate-500/10 text-slate-700 dark:text-slate-300',
+  engaged_lead: 'bg-sky-500/10 text-sky-700 dark:text-sky-300',
+  booked: 'bg-violet-500/10 text-violet-700 dark:text-violet-300',
+  no_show: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
+  no_close: 'bg-red-500/10 text-red-700 dark:text-red-300',
+  closed: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
+};
+const MAX_TEXT = 1000;
+
+function apiError(e: unknown, fallback: string): string {
+  const detail = (e as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
+  return typeof detail === 'string' ? detail : fallback;
+}
 
 function ago(iso: string | null): string {
   if (!iso) return '';
@@ -146,6 +164,14 @@ function ThreadRow({ t, active, onOpen }: { t: InboxThread; active: boolean; onO
         {t.source_type ? (
           <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${SOURCE_CLASS[t.source_type]}`}>{SOURCE_LABEL[t.source_type]}</span>
         ) : null}
+        {t.stage ? (
+          <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${STAGE_CLASS[t.stage]}`}>{STAGE_LABEL[t.stage]}</span>
+        ) : null}
+        {t.tags.map((tag) => (
+          <span key={tag} className="rounded border border-gray-300/70 px-1.5 py-0.5 text-[10px] text-gray-600 dark:border-white/15 dark:text-gray-300">
+            {tag}
+          </span>
+        ))}
         {t.awaiting_reply ? (
           <span
             className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
@@ -160,7 +186,216 @@ function ThreadRow({ t, active, onOpen }: { t: InboxThread; active: boolean; onO
   );
 }
 
-function ThreadView({ detail, loading }: { detail: InboxThreadDetail | null; loading: boolean }) {
+/** Stage picker and custom tags for one thread. */
+function ThreadTags({
+  thread,
+  knownTags,
+  onChange,
+}: {
+  thread: InboxThread;
+  knownTags: string[];
+  onChange: (patch: Partial<InboxThread>) => void;
+}) {
+  const [draft, setDraft] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const setStage = async (stage: InboxStage) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const t = await apiClient.setInstagramThreadStage(thread.id, stage);
+      onChange({ stage: t.stage, client_id: t.client_id });
+    } catch (e) {
+      setError(apiError(e, 'Could not move the lead in the pipeline.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveTags = async (tags: string[]) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await apiClient.setInstagramThreadTags(thread.id, tags);
+      onChange({ tags: r.tags });
+    } catch (e) {
+      setError(apiError(e, 'Could not save tags.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const addTag = () => {
+    const tag = draft.trim();
+    setDraft('');
+    if (!tag || thread.tags.some((t) => t.toLowerCase() === tag.toLowerCase())) return;
+    void saveTags([...thread.tags, tag]);
+  };
+
+  const stageColumn = INBOX_STAGES.find((s) => s.key === thread.stage)?.column;
+  return (
+    <div className="mt-2 space-y-2">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {INBOX_STAGES.map((s) => (
+          <button
+            key={s.key}
+            type="button"
+            disabled={busy}
+            onClick={() => void setStage(s.key)}
+            title={`Move to the ${s.column} column in Pipeline`}
+            className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition-colors disabled:opacity-60 ${
+              thread.stage === s.key
+                ? `${STAGE_CLASS[s.key]} ring-1 ring-current`
+                : 'bg-gray-500/5 text-gray-500 hover:bg-gray-500/10 dark:text-gray-400'
+            }`}
+          >
+            {s.label}
+          </button>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {thread.tags.map((tag) => (
+          <span
+            key={tag}
+            className="inline-flex items-center gap-1 rounded border border-gray-300/70 px-1.5 py-0.5 text-[11px] text-gray-700 dark:border-white/15 dark:text-gray-200"
+          >
+            {tag}
+            <button
+              type="button"
+              disabled={busy}
+              aria-label={`Remove tag ${tag}`}
+              onClick={() => void saveTags(thread.tags.filter((t) => t !== tag))}
+              className="text-gray-400 hover:text-gray-700 dark:hover:text-white"
+            >
+              ×
+            </button>
+          </span>
+        ))}
+        <input
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              addTag();
+            }
+          }}
+          onBlur={addTag}
+          list="ig-inbox-tags"
+          maxLength={32}
+          placeholder="+ Add tag"
+          aria-label="Add a tag"
+          className="w-24 rounded border border-transparent bg-transparent px-1 py-0.5 text-[11px] text-gray-700 placeholder:text-gray-400 focus:border-gray-300 focus:outline-none dark:text-gray-200"
+        />
+        <datalist id="ig-inbox-tags">
+          {knownTags.map((t) => (
+            <option key={t} value={t} />
+          ))}
+        </datalist>
+      </div>
+      {stageColumn ? <p className="text-[11px] text-gray-500">In Pipeline: {stageColumn}</p> : null}
+      {error ? <p className="text-[11px] text-red-600 dark:text-red-400">{error}</p> : null}
+    </div>
+  );
+}
+
+/** Reply box: Meta allows any reply for 24 hours, a person-written reply up to 7 days, then nothing. */
+function Composer({
+  thread,
+  setterLive,
+  onSent,
+}: {
+  thread: InboxThread;
+  setterLive: boolean;
+  onSent: (m: InboxThreadDetail['messages'][number]) => void;
+}) {
+  const [text, setText] = useState('');
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (thread.reply_window === 'closed') {
+    return (
+      <p className="border-t border-gray-200/60 dark:border-white/5 px-4 py-3 text-[11px] text-gray-500">
+        More than 7 days since their last message. Instagram only lets you reply once they message you again.
+      </p>
+    );
+  }
+
+  const send = async () => {
+    const body = text.trim();
+    if (!body || sending) return;
+    setSending(true);
+    setError(null);
+    try {
+      const m = await apiClient.sendInstagramDm(thread.id, body);
+      setText('');
+      onSent(m);
+    } catch (e) {
+      setError(apiError(e, 'Could not send the message.'));
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <div className="border-t border-gray-200/60 dark:border-white/5 p-3 space-y-1.5">
+      <div className="flex items-end gap-2">
+        <textarea
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault();
+              void send();
+            }
+          }}
+          rows={2}
+          maxLength={MAX_TEXT}
+          placeholder={`Reply to ${name(thread)}`}
+          aria-label="Reply"
+          className="min-h-[2.5rem] flex-1 resize-none rounded-lg border border-gray-300/70 bg-white px-3 py-2 text-sm text-gray-900 focus:border-violet-500 focus:outline-none dark:border-white/15 dark:bg-white/5 dark:text-gray-100"
+        />
+        <button
+          type="button"
+          onClick={() => void send()}
+          disabled={sending || !text.trim()}
+          className="rounded-lg bg-violet-600 px-4 py-2 text-sm font-semibold text-white hover:bg-violet-700 disabled:opacity-50"
+        >
+          {sending ? 'Sending…' : 'Send'}
+        </button>
+      </div>
+      {error ? <p className="text-[11px] text-red-600 dark:text-red-400">{error}</p> : null}
+      <p className="text-[11px] text-gray-500">
+        {thread.reply_window === 'human_agent'
+          ? 'Over 24 hours since their last message: sent as a personal reply, which Instagram allows for up to 7 days.'
+          : 'Sends from your Instagram account.'}
+        {setterLive ? ' Replying here pauses SWEEP Setter on this conversation.' : ''}
+      </p>
+    </div>
+  );
+}
+
+function ThreadView({
+  detail,
+  loading,
+  knownTags,
+  setterLive,
+  onThreadChange,
+  onSent,
+}: {
+  detail: InboxThreadDetail | null;
+  loading: boolean;
+  knownTags: string[];
+  setterLive: boolean;
+  onThreadChange: (patch: Partial<InboxThread>) => void;
+  onSent: (m: InboxThreadDetail['messages'][number]) => void;
+}) {
+  const endRef = useRef<HTMLDivElement | null>(null);
+  const count = detail?.messages.length ?? 0;
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ block: 'end' });
+  }, [count, detail?.thread.id]);
   if (loading && !detail) return <div className="p-6 text-sm text-gray-500">Loading conversation…</div>;
   if (!detail) return <div className="p-6 text-sm text-gray-500">Pick a conversation to read it.</div>;
   const t = detail.thread;
@@ -173,8 +408,9 @@ function ThreadView({ detail, loading }: { detail: InboxThreadDetail | null; loa
           {t.source_type === 'ad' && t.ad_id ? ` (ad ${t.ad_id})` : ''}
           {t.message_count ? ` · ${t.message_count} messages` : ''}
         </p>
+        <ThreadTags thread={t} knownTags={knownTags} onChange={onThreadChange} />
       </div>
-      <div className="flex-1 space-y-2 overflow-y-auto p-4">
+      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-4">
         {detail.messages.map((m) => (
           <div key={m.id} className={`flex ${m.direction === 'outbound' ? 'justify-end' : 'justify-start'}`}>
             <div
@@ -189,10 +425,9 @@ function ThreadView({ detail, loading }: { detail: InboxThreadDetail | null; loa
             </div>
           </div>
         ))}
+        <div ref={endRef} />
       </div>
-      <p className="border-t border-gray-200/60 dark:border-white/5 px-4 py-2 text-[11px] text-gray-500">
-        Read-only. Reply from Instagram, or let SWEEP Setter reply for you.
-      </p>
+      <Composer thread={t} setterLive={setterLive} onSent={onSent} />
     </div>
   );
 }
@@ -206,6 +441,10 @@ export default function ConversationsInbox({
 }) {
   const [dm, setDm] = useState<InstagramDmStatus | null>(null);
   const [filter, setFilter] = useState<InboxFilter>('all');
+  const [query, setQuery] = useState('');
+  const [search, setSearch] = useState('');
+  const [stageFilter, setStageFilter] = useState<InboxStage | ''>('');
+  const [knownTags, setKnownTags] = useState<string[]>([]);
   const [threads, setThreads] = useState<InboxThread[]>([]);
   const [total, setTotal] = useState(0);
   const [stats, setStats] = useState<InboxStats | null>(null);
@@ -221,12 +460,28 @@ export default function ConversationsInbox({
       .then(setDm)
       .catch(() => setDm({ connected: false, configured: false, login_type: null, ig_username: null }));
     apiClient.getInstagramInboxStats(STATS_DAYS).then(setStats).catch(() => setStats(null));
+    apiClient
+      .getInstagramInboxTags()
+      .then((r) => setKnownTags(r.tags))
+      .catch(() => setKnownTags([]));
   }, []);
 
-  const loadThreads = useCallback(async (f: InboxFilter, offset: number) => {
+  // Search as the user types, without a request per keystroke.
+  useEffect(() => {
+    const id = window.setTimeout(() => setSearch(query.trim()), 300);
+    return () => window.clearTimeout(id);
+  }, [query]);
+
+  const loadThreads = useCallback(async (f: InboxFilter, offset: number, q: string, stage: InboxStage | '') => {
     setLoading(true);
     try {
-      const page = await apiClient.getInstagramInboxThreads({ filter: f, limit: PAGE, offset });
+      const page = await apiClient.getInstagramInboxThreads({
+        filter: f,
+        q: q || undefined,
+        stage: stage || undefined,
+        limit: PAGE,
+        offset,
+      });
       setThreads((prev) => (offset ? [...prev, ...page.items] : page.items));
       setTotal(page.total);
       setError(null);
@@ -238,8 +493,35 @@ export default function ConversationsInbox({
   }, []);
 
   useEffect(() => {
-    void loadThreads(filter, 0);
-  }, [filter, loadThreads]);
+    void loadThreads(filter, 0, search, stageFilter);
+  }, [filter, search, stageFilter, loadThreads]);
+
+  const patchThread = useCallback((id: string, patch: Partial<InboxThread>) => {
+    setThreads((prev) => prev.map((t) => (t.id === id ? { ...t, ...patch } : t)));
+    setDetail((d) => (d && d.thread.id === id ? { ...d, thread: { ...d.thread, ...patch } } : d));
+    if (patch.tags) {
+      setKnownTags((prev) =>
+        Array.from(new Set([...prev, ...(patch.tags ?? [])])).sort((a, b) => a.localeCompare(b)),
+      );
+    }
+  }, []);
+
+  const onSent = useCallback(
+    (m: InboxThreadDetail['messages'][number]) => {
+      setDetail((d) => (d ? { ...d, messages: [...d.messages, m] } : d));
+      if (selected) {
+        patchThread(selected, {
+          last_direction: 'outbound',
+          last_message_at: m.sent_at,
+          last_message_preview: m.text,
+          awaiting_reply: false,
+        });
+      }
+    },
+    [selected, patchThread],
+  );
+
+  const setterLive = !!setter && (setter.status === 'live' || setter.closeloop_connected);
 
   useEffect(() => {
     if (!selected) {
@@ -278,6 +560,34 @@ export default function ConversationsInbox({
             {total ? ` · ${total} ${total === 1 ? 'conversation' : 'conversations'}` : ''}
           </p>
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => {
+            setSelected(null);
+            setQuery(e.target.value);
+          }}
+          placeholder="Search name, tag or message"
+          aria-label="Search conversations"
+          className="w-56 rounded-lg border border-gray-300/70 bg-white px-3 py-1.5 text-xs text-gray-900 focus:border-violet-500 focus:outline-none dark:border-white/15 dark:bg-white/5 dark:text-gray-100"
+        />
+        <select
+          value={stageFilter}
+          onChange={(e) => {
+            setSelected(null);
+            setStageFilter(e.target.value as InboxStage | '');
+          }}
+          aria-label="Filter by stage"
+          className="rounded-lg border border-gray-300/70 bg-white px-2 py-1.5 text-xs text-gray-700 dark:border-white/15 dark:bg-white/5 dark:text-gray-200"
+        >
+          <option value="">All stages</option>
+          {INBOX_STAGES.map((s) => (
+            <option key={s.key} value={s.key}>
+              {s.label}
+            </option>
+          ))}
+        </select>
         <div className="flex gap-1 rounded-lg bg-gray-500/10 p-1">
           {FILTERS.map((f) => (
             <button
@@ -295,6 +605,7 @@ export default function ConversationsInbox({
             </button>
           ))}
         </div>
+        </div>
       </div>
 
       {notConnected && threads.length === 0 ? (
@@ -308,14 +619,18 @@ export default function ConversationsInbox({
             {error ? (
               <div className="p-4 text-sm text-red-600 dark:text-red-400">
                 {error}{' '}
-                <button type="button" className="underline" onClick={() => void loadThreads(filter, 0)}>
+                <button type="button" className="underline" onClick={() => void loadThreads(filter, 0, search, stageFilter)}>
                   Retry
                 </button>
               </div>
             ) : null}
             {!error && !loading && threads.length === 0 ? (
               <div className="p-4 text-sm text-gray-500">
-                {filter === 'all' ? 'No conversations yet.' : 'Nothing here right now.'}
+                {search || stageFilter
+                  ? 'No conversations match.'
+                  : filter === 'all'
+                    ? 'No conversations yet.'
+                    : 'Nothing here right now.'}
               </div>
             ) : null}
             {threads.map((t) => (
@@ -325,15 +640,22 @@ export default function ConversationsInbox({
               <button
                 type="button"
                 disabled={loading}
-                onClick={() => void loadThreads(filter, threads.length)}
+                onClick={() => void loadThreads(filter, threads.length, search, stageFilter)}
                 className="w-full px-4 py-3 text-xs font-medium text-violet-600 hover:underline disabled:opacity-50"
               >
                 {loading ? 'Loading…' : 'Load more'}
               </button>
             ) : null}
           </div>
-          <div className="max-h-[640px] min-h-[320px]">
-            <ThreadView detail={detail} loading={detailLoading} />
+          <div className="h-[640px] max-h-[80vh] min-h-[320px]">
+            <ThreadView
+              detail={detail}
+              loading={detailLoading}
+              knownTags={knownTags}
+              setterLive={setterLive}
+              onThreadChange={(patch) => detail && patchThread(detail.thread.id, patch)}
+              onSent={onSent}
+            />
           </div>
         </div>
       )}

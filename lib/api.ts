@@ -2836,9 +2836,36 @@ class ApiClient {
     return response.data as { ok: boolean; connected: boolean };
   }
 
-  async getInstagramInboxThreads(params: { filter?: import('@/types/instagramInbox').InboxFilter; limit?: number; offset?: number }) {
+  async getInstagramInboxThreads(params: {
+    filter?: import('@/types/instagramInbox').InboxFilter;
+    q?: string;
+    stage?: import('@/types/instagramInbox').InboxStage;
+    tag?: string;
+    limit?: number;
+    offset?: number;
+  }) {
     const response = await this.client.get('/instagram-dm/inbox/threads', { params });
     return response.data as import('@/types/instagramInbox').InboxThreadList;
+  }
+
+  async sendInstagramDm(threadId: string, text: string) {
+    const response = await this.client.post(`/instagram-dm/inbox/threads/${encodeURIComponent(threadId)}/messages`, { text });
+    return response.data as import('@/types/instagramInbox').InboxMessage;
+  }
+
+  async setInstagramThreadStage(threadId: string, stage: import('@/types/instagramInbox').InboxStage) {
+    const response = await this.client.put(`/instagram-dm/inbox/threads/${encodeURIComponent(threadId)}/stage`, { stage });
+    return response.data as import('@/types/instagramInbox').InboxThread;
+  }
+
+  async setInstagramThreadTags(threadId: string, tags: string[]) {
+    const response = await this.client.put(`/instagram-dm/inbox/threads/${encodeURIComponent(threadId)}/tags`, { tags });
+    return response.data as { tags: string[] };
+  }
+
+  async getInstagramInboxTags() {
+    const response = await this.client.get('/instagram-dm/inbox/tags');
+    return response.data as { tags: string[] };
   }
 
   async getInstagramInboxThread(threadId: string) {

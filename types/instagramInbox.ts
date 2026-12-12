@@ -1,4 +1,4 @@
-/** Instagram Conversations inbox (read-only), served by /instagram-dm/inbox. */
+/** Instagram Conversations inbox, served by /instagram-dm/inbox. */
 
 export type InboxFilter = 'all' | 'awaiting_reply' | 'ads';
 
@@ -21,7 +21,27 @@ export interface InboxThread {
   /** Meta's 24-hour reply window, counted from the lead's last message, is still open. */
   window_open: boolean;
   window_closes_at: string | null;
+  /** What a manual reply can do now: any reply (24h), a human-agent reply (up to 7 days), or nothing. */
+  reply_window: ReplyWindow;
+  /** Pipeline stage tag, read from the linked client's pipeline column. */
+  stage: InboxStage | null;
+  client_id: string | null;
+  tags: string[];
 }
+
+export type ReplyWindow = 'open' | 'human_agent' | 'closed';
+
+export type InboxStage = 'cold_lead' | 'engaged_lead' | 'booked' | 'no_show' | 'no_close' | 'closed';
+
+/** Stage tags in pipeline order, with the pipeline column each one moves the lead to. */
+export const INBOX_STAGES: { key: InboxStage; label: string; column: string }[] = [
+  { key: 'cold_lead', label: 'Cold lead', column: 'Cold Lead' },
+  { key: 'engaged_lead', label: 'Engaged lead', column: 'Engaged' },
+  { key: 'booked', label: 'Booked', column: 'Booked' },
+  { key: 'no_show', label: 'No show', column: 'No Show' },
+  { key: 'no_close', label: 'No close', column: 'Dead' },
+  { key: 'closed', label: 'Closed', column: 'Active' },
+];
 
 export interface InboxThreadList {
   items: InboxThread[];
