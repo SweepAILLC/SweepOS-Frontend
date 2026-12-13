@@ -56,6 +56,9 @@ const STAGE_CLASS: Record<InboxStage, string> = {
 };
 const MAX_TEXT = 1000;
 
+/** Tags every workspace starts with; shown as one-click chips on each thread. */
+const DEFAULT_TAGS = ['Pitched'];
+
 /** What a message without text shows in the thread list. */
 const MEDIA_LABEL: Record<string, string> = {
   audio: 'Voice message',
@@ -433,6 +436,7 @@ function ThreadTags({
   };
 
   const stageColumn = INBOX_STAGES.find((s) => s.key === thread.stage)?.column;
+  const quickTags = DEFAULT_TAGS.filter((d) => !thread.tags.some((t) => t.toLowerCase() === d.toLowerCase()));
   return (
     <div className="mt-2 space-y-2">
       <div className="flex flex-wrap items-center gap-1.5">
@@ -470,6 +474,17 @@ function ThreadTags({
               ×
             </button>
           </span>
+        ))}
+        {quickTags.map((tag) => (
+          <button
+            key={tag}
+            type="button"
+            disabled={busy}
+            onClick={() => void saveTags([...thread.tags, tag])}
+            className="rounded border border-dashed border-gray-300 px-1.5 py-0.5 text-[11px] text-gray-500 hover:border-violet-400 hover:text-violet-700 disabled:opacity-60 dark:border-white/20 dark:text-gray-400"
+          >
+            + {tag}
+          </button>
         ))}
         <input
           value={draft}
@@ -676,8 +691,8 @@ export default function ConversationsInbox({
     apiClient.getInstagramInboxStats(STATS_DAYS).then(setStats).catch(() => setStats(null));
     apiClient
       .getInstagramInboxTags()
-      .then((r) => setKnownTags(r.tags))
-      .catch(() => setKnownTags([]));
+      .then((r) => setKnownTags(Array.from(new Set([...DEFAULT_TAGS, ...r.tags]))))
+      .catch(() => setKnownTags(DEFAULT_TAGS));
   }, []);
 
   // Search as the user types, without a request per keystroke.
@@ -776,33 +791,6 @@ export default function ConversationsInbox({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => {
-            setSelected(null);
-            setQuery(e.target.value);
-          }}
-          placeholder="Search name, tag or message"
-          aria-label="Search conversations"
-          className="w-56 rounded-lg border border-gray-300/70 bg-white px-3 py-1.5 text-xs text-gray-900 focus:border-violet-500 focus:outline-none dark:border-white/15 dark:bg-white/5 dark:text-gray-100"
-        />
-        <select
-          value={stageFilter}
-          onChange={(e) => {
-            setSelected(null);
-            setStageFilter(e.target.value as InboxStage | '');
-          }}
-          aria-label="Filter by stage"
-          className="rounded-lg border border-gray-300/70 bg-white px-2 py-1.5 text-xs text-gray-700 dark:border-white/15 dark:bg-white/5 dark:text-gray-200"
-        >
-          <option value="">All stages</option>
-          {INBOX_STAGES.map((s) => (
-            <option key={s.key} value={s.key}>
-              {s.label}
-            </option>
-          ))}
-        </select>
         <div className="flex gap-1 rounded-lg bg-gray-500/10 p-1">
           {FILTERS.map((f) => (
             <button
@@ -831,6 +819,35 @@ export default function ConversationsInbox({
       ) : (
         <div className="glass-card grid overflow-hidden rounded-xl md:grid-cols-[minmax(260px,340px)_1fr]" style={{ minHeight: 480 }}>
           <div className="max-h-[640px] overflow-y-auto border-b md:border-b-0 md:border-r border-gray-200/60 dark:border-white/5">
+            <div className="sticky top-0 z-10 flex gap-2 border-b border-gray-200/60 bg-white/95 p-2 backdrop-blur dark:border-white/5 dark:bg-gray-900/95">
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => {
+                  setSelected(null);
+                  setQuery(e.target.value);
+                }}
+                placeholder="Search name, tag or message"
+                aria-label="Search conversations"
+                className="min-w-0 flex-1 rounded-lg border border-gray-300/70 bg-white px-3 py-1.5 text-xs text-gray-900 focus:border-violet-500 focus:outline-none dark:border-white/15 dark:bg-white/5 dark:text-gray-100"
+              />
+              <select
+                value={stageFilter}
+                onChange={(e) => {
+                  setSelected(null);
+                  setStageFilter(e.target.value as InboxStage | '');
+                }}
+                aria-label="Filter by stage"
+                className="w-28 shrink-0 rounded-lg border border-gray-300/70 bg-white px-2 py-1.5 text-xs text-gray-700 dark:border-white/15 dark:bg-white/5 dark:text-gray-200"
+              >
+                <option value="">All stages</option>
+                {INBOX_STAGES.map((s) => (
+                  <option key={s.key} value={s.key}>
+                    {s.label}
+                  </option>
+                ))}
+              </select>
+            </div>
             {error ? (
               <div className="p-4 text-sm text-red-600 dark:text-red-400">
                 {error}{' '}
