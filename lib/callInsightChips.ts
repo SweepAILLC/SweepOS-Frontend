@@ -7,6 +7,7 @@ export const CALL_INSIGHT_BOARD_TAGS = [
   'win_back',
   'revive',
   'deal_follow_up',
+  'no_close',
 ] as const;
 
 export type CallInsightBoardTag = (typeof CALL_INSIGHT_BOARD_TAGS)[number];
@@ -19,6 +20,8 @@ const INSIGHT_TAG_STYLES: Record<string, string> = {
   win_back: 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-400/30',
   revive: 'bg-rose-600/15 text-rose-800 dark:text-rose-200 border-rose-500/35',
   deal_follow_up: 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-400/30',
+  /** Sales call ended without a sale (Close Survey or call analysis); lead moved to Engaged. */
+  no_close: 'bg-orange-500/15 text-orange-700 dark:text-orange-300 border-orange-400/30',
 };
 
 export function insightChipClass(tag: string): string {
