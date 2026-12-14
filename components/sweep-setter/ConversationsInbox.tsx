@@ -17,6 +17,11 @@ import type { SweepSetterStatus } from '@/types/sweepSetter';
 
 const PAGE = 50;
 const STATS_DAYS = 30;
+/** Background refresh of the open thread and of the list (new DMs arrive by webhook within seconds). */
+const THREAD_POLL_MS = 8_000;
+const LIST_POLL_MS = 20_000;
+/** The API returns at most 100 threads per request. */
+const MAX_POLL_ROWS = 100;
 
 const FILTERS: { key: InboxFilter; label: string }[] = [
   { key: 'all', label: 'All' },
@@ -858,6 +863,62 @@ export default function ConversationsInbox({
     return () => window.clearTimeout(id);
   }, [query]);
 
+  // Latest list parameters, for the background poll (which must not restart on every change).
+  const listParams = useRef({ filter, search, stageFilter, count: 0 });
+  listParams.current = { filter, search, stageFilter, count: threads.length };
+  const [syncing, setSyncing] = useState(false);
+  const [syncNote, setSyncNote] = useState<string | null>(null);
+
+  /** Re-read the top of the list and the stats without a spinner; keeps any extra pages already loaded. */
+  const pollList = useCallback(async () => {
+    const p = listParams.current;
+    try {
+      const page = await apiClient.getInstagramInboxThreads({
+        filter: p.filter,
+        q: p.search || undefined,
+        stage: p.stageFilter || undefined,
+        limit: Math.min(MAX_POLL_ROWS, Math.max(PAGE, p.count)),
+        offset: 0,
+      });
+      // Ignore a poll that raced a filter or search change.
+      const now = listParams.current;
+      if (now.filter !== p.filter || now.search !== p.search || now.stageFilter !== p.stageFilter) return;
+      const fresh = new Set(page.items.map((t) => t.id));
+      setThreads((prev) => [...page.items, ...prev.slice(page.items.length).filter((t) => !fresh.has(t.id))]);
+      setTotal(page.total);
+      setError(null);
+    } catch {
+      // A missed poll is retried on the next tick.
+    }
+    apiClient.getInstagramInboxStats(STATS_DAYS).then(setStats).catch(() => undefined);
+  }, []);
+
+  /** Ask the backend to pull recent threads from Instagram (it calls Meta at most every couple of minutes). */
+  const refreshFromInstagram = useCallback(
+    async (manual: boolean) => {
+      setSyncing(true);
+      if (manual) setSyncNote(null);
+      try {
+        const r = await apiClient.refreshInstagramInbox();
+        if (r.stored || manual) await pollList();
+        if (manual) {
+          setSyncNote(
+            !r.refreshed
+              ? 'Checked Instagram a moment ago.'
+              : r.stored
+                ? `${r.stored} new ${r.stored === 1 ? 'message' : 'messages'} from Instagram.`
+                : 'Up to date with Instagram.',
+          );
+        }
+      } catch (e) {
+        if (manual) setSyncNote(apiError(e, 'Could not reach Instagram. New DMs still arrive on their own.'));
+      } finally {
+        setSyncing(false);
+      }
+    },
+    [pollList],
+  );
+
   const loadThreads = useCallback(async (f: InboxFilter, offset: number, q: string, stage: InboxStage | '') => {
     setLoading(true);
     try {
@@ -911,28 +972,34 @@ export default function ConversationsInbox({
 
   const setterLive = !!setter && (setter.status === 'live' || setter.closeloop_connected);
 
+  // Set when someone presses Mark unread on the open thread, so the thread poll does not read it again.
+  const keptUnread = useRef(false);
+
   useEffect(() => {
+    keptUnread.current = false;
     if (!selected) {
       setDetail(null);
       return;
     }
     let live = true;
+    const markRead = (d: InboxThreadDetail) => {
+      if (!d.thread.unread || keptUnread.current) return;
+      // Reading the open thread reads it for the whole team.
+      apiClient
+        .setInstagramThreadRead(d.thread.id, true)
+        .then(() => {
+          patchThread(d.thread.id, { unread: false });
+          setStats((s) => (s && s.unread ? { ...s, unread: s.unread - 1 } : s));
+        })
+        .catch(() => undefined);
+    };
     setDetailLoading(true);
     apiClient
       .getInstagramInboxThread(selected)
       .then((d) => {
         if (!live) return;
         setDetail(d);
-        if (d.thread.unread) {
-          // Opening the thread reads it for the whole team.
-          apiClient
-            .setInstagramThreadRead(d.thread.id, true)
-            .then(() => {
-              patchThread(d.thread.id, { unread: false });
-              setStats((s) => (s && s.unread ? { ...s, unread: s.unread - 1 } : s));
-            })
-            .catch(() => undefined);
-        }
+        markRead(d);
       })
       .catch(() => {
         if (live) setDetail(null);
@@ -940,14 +1007,54 @@ export default function ConversationsInbox({
       .finally(() => {
         if (live) setDetailLoading(false);
       });
+
+    // New messages in the open thread (webhooks land within seconds) without reopening it.
+    const id = window.setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      apiClient
+        .getInstagramInboxThread(selected)
+        .then((d) => {
+          if (!live) return;
+          setDetail((prev) => {
+            if (!prev || prev.thread.id !== d.thread.id) return prev;
+            const before = prev.messages[prev.messages.length - 1]?.id;
+            const after = d.messages[d.messages.length - 1]?.id;
+            if (before === after && prev.messages.length === d.messages.length) return prev;
+            return { ...d, thread: { ...prev.thread, ...d.thread } };
+          });
+          markRead(d);
+        })
+        .catch(() => undefined);
+    }, THREAD_POLL_MS);
     return () => {
       live = false;
+      window.clearInterval(id);
     };
   }, [selected, patchThread]);
+
+  // The list and stats: every LIST_POLL_MS while the tab is visible, and right when it comes back.
+  useEffect(() => {
+    const tick = () => {
+      if (document.visibilityState === 'visible') void pollList();
+    };
+    const id = window.setInterval(tick, LIST_POLL_MS);
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', tick);
+    };
+  }, [pollList]);
+
+  // Opening the inbox also asks Instagram for anything a webhook missed.
+  const connected = !!dm?.connected;
+  useEffect(() => {
+    if (connected) void refreshFromInstagram(false);
+  }, [connected, refreshFromInstagram]);
 
   const markUnread = useCallback(() => {
     if (!detail) return;
     const id = detail.thread.id;
+    keptUnread.current = true;
     apiClient
       .setInstagramThreadRead(id, false)
       .then(() => {
@@ -972,6 +1079,20 @@ export default function ConversationsInbox({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+        {connected ? (
+          <div className="flex items-center gap-2">
+            {syncNote ? <span className="text-[11px] text-gray-500">{syncNote}</span> : null}
+            <button
+              type="button"
+              disabled={syncing}
+              onClick={() => void refreshFromInstagram(true)}
+              title="New DMs arrive on their own within seconds; this also checks Instagram for anything missed."
+              className="rounded-lg border border-gray-300/70 px-2.5 py-1 text-xs font-medium text-gray-700 hover:bg-gray-500/5 disabled:opacity-60 dark:border-white/15 dark:text-gray-200"
+            >
+              {syncing ? 'Checking Instagram…' : 'Refresh'}
+            </button>
+          </div>
+        ) : null}
         <div className="flex gap-1 rounded-lg bg-gray-500/10 p-1">
           {FILTERS.map((f) => (
             <button

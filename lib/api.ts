@@ -2853,6 +2853,12 @@ class ApiClient {
     return response.data as import('@/types/instagramInbox').InboxMessage;
   }
 
+  /** Pull recent threads from Instagram for anything a webhook missed (server calls Meta at most every ~2 min). */
+  async refreshInstagramInbox() {
+    const response = await this.client.post('/instagram-dm/inbox/refresh');
+    return response.data as { refreshed: boolean; stored: number };
+  }
+
   async setInstagramThreadStage(threadId: string, stage: import('@/types/instagramInbox').InboxStage) {
     const response = await this.client.put(`/instagram-dm/inbox/threads/${encodeURIComponent(threadId)}/stage`, { stage });
     return response.data as import('@/types/instagramInbox').InboxThread;
