@@ -6,6 +6,7 @@ import { listOwnerNotices, listPortalNotices, markPortalNoticeRead } from '@/lib
 import SharedTypingPad from '@/components/portal/SharedTypingPad';
 import PortalBookingEmbed from '@/components/portal/PortalBookingEmbed';
 import PortalSopDrawer from '@/components/portal/PortalSopDrawer';
+import { peekPendingSopLink } from '@/lib/sopLink';
 import PortalToolsSection from '@/components/portal/PortalToolsSection';
 import ClientRoadmapView from '@/components/portal/roadmap/ClientRoadmapView';
 
@@ -109,6 +110,14 @@ export default function OrgPortalPanel({
   };
 
   const learningTabs = onOpenSop ? LEARNING_TABS.filter((t) => t.id !== 'sops') : LEARNING_TABS;
+
+  // A shared SOP link (/?sop=…) opens the SOP Library tab; its drawer opens the doc.
+  useEffect(() => {
+    if (!isActive || onOpenSop || !peekPendingSopLink()) return;
+    setLearningTab('sops');
+    go('learning');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isActive]);
 
   const openResource = (resourceId: string) => {
     if (onOpenSop) {
