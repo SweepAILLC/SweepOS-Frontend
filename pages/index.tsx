@@ -383,12 +383,17 @@ export default function Dashboard() {
       if (tab === 'brevo' || tab === 'integrations') {
         setActiveTab('settings');
         const nextQuery: Record<string, string> = { tab: 'settings', section: 'integrations' };
-        if (router.query.instagram === 'connected') nextQuery.instagram = 'connected';
-        if (router.query.instagram === 'error') {
-          nextQuery.instagram = 'error';
-          if (typeof router.query.reason === 'string' && router.query.reason) {
-            nextQuery.reason = router.query.reason;
+        // Keep each OAuth return result (and its reason) so the Integrations panel can show it.
+        let returnedWithError = false;
+        for (const key of ['instagram', 'instagram_dm', 'meta_ads']) {
+          const value = router.query[key];
+          if (value === 'connected' || value === 'error') {
+            nextQuery[key] = value;
+            if (value === 'error') returnedWithError = true;
           }
+        }
+        if (returnedWithError && typeof router.query.reason === 'string' && router.query.reason) {
+          nextQuery.reason = router.query.reason;
         }
         router.replace({ pathname: '/', query: nextQuery }, undefined, { shallow: true });
         return;

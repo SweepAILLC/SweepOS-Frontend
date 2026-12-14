@@ -14,6 +14,8 @@ import BrevoIntegrationCard from '@/components/ui/BrevoIntegrationCard';
 import DiscordIntegrationCard from '@/components/ui/DiscordIntegrationCard';
 import GhlIntegrationCard from '@/components/ui/GhlIntegrationCard';
 import CloseloopIntegrationCard from '@/components/ui/CloseloopIntegrationCard';
+import InstagramDmIntegrationCard from '@/components/ui/InstagramDmIntegrationCard';
+import { INSTAGRAM_DM_CONNECT_ERRORS, type InstagramDmStatus } from '@/types/instagramInbox';
 import FathomConnectionsCard from '@/components/ui/FathomConnectionsCard';
 import FunnelWebhookIntegrationCard from '@/components/ui/FunnelWebhookIntegrationCard';
 import ToggleSwitch from '@/components/ui/ToggleSwitch';
@@ -43,6 +45,7 @@ type IntegrationModal =
   | 'discord'
   | 'ghl'
   | 'closeloop'
+  | 'instagram_dm'
   | 'funnel_webhook'
   | null;
 
@@ -282,6 +285,14 @@ export default function IntegrationsPanel() {
   const [discordSummary, setDiscordSummary] = useState<DiscordStatus | null>(null);
   const [ghlSummary, setGhlSummary] = useState<GhlStatus | null>(null);
   const [closeloopSummary, setCloseloopSummary] = useState<CloseloopStatus | null>(null);
+  const [instagramDmSummary, setInstagramDmSummary] = useState<InstagramDmStatus | null>(null);
+  const [instagramDmReturnError, setInstagramDmReturnError] = useState<string | null>(null);
+  const refreshInstagramDmSummary = useCallback(async () => {
+    setInstagramDmSummary(await apiClient.getInstagramDmStatus().catch(() => null));
+  }, []);
+  useEffect(() => {
+    void refreshInstagramDmSummary();
+  }, [refreshInstagramDmSummary]);
   const [stripeConnected, setStripeConnected] = useState(false);
   const [stripeAccountId, setStripeAccountId] = useState<string | null>(null);
   const [stripeStatus, setStripeStatus] = useState<StripeConnectionStatus | null>(null);
@@ -619,6 +630,17 @@ export default function IntegrationsPanel() {
       const reason = params.get('reason');
       setError(reason ? `Instagram connect failed: ${reason.replace(/_/g, ' ')}` : 'Instagram connect failed.');
     }
+    if (params.get('instagram_dm') === 'connected') {
+      consumedOauthReturnRef.current = true;
+      setSuccess('Instagram DMs connected. New messages will show in SWEEP Setter, Conversations.');
+      void refreshInstagramDmSummary();
+    } else if (params.get('instagram_dm') === 'error') {
+      consumedOauthReturnRef.current = true;
+      const reason = params.get('reason') || '';
+      // Shown inside the card: the panel's own load() clears the page-level error.
+      setInstagramDmReturnError(INSTAGRAM_DM_CONNECT_ERRORS[reason] || 'Instagram DM connect failed. Try again.');
+      setModal('instagram_dm');
+    }
     if (params.get('meta_ads') === 'connected') {
       consumedOauthReturnRef.current = true;
       finishConnect('Meta Ads connected.', () => {
@@ -630,7 +652,7 @@ export default function IntegrationsPanel() {
       consumedOauthReturnRef.current = true;
       setError(`Meta Ads connect failed${params.get('reason') ? `: ${params.get('reason')}` : '.'}`);
     }
-  }, [finishConnect, refreshBrevoSummary, refreshDiscordSummary, refreshIntegrationSummaries]);
+  }, [finishConnect, refreshBrevoSummary, refreshDiscordSummary, refreshIntegrationSummaries, refreshInstagramDmSummary]);
 
   const refreshFathomStatus = useCallback(async () => {
     try {
@@ -987,6 +1009,8 @@ export default function IntegrationsPanel() {
   const discordConnected = discordSummary?.connected === true;
   const ghlConnected = ghlSummary?.connected === true;
   const closeloopConnected = closeloopSummary?.connected === true;
+  const instagramDmConnected = instagramDmSummary?.connected === true;
+  const instagramDmDeliveryOff = instagramDmConnected && instagramDmSummary?.webhook_subscribed === false;
   const fathomConfigured = fathomApiKey.trim().length > 0 || fathomStatus?.configured === true;
   const fathomWebhookActive =
     !fathomWebhookRegistering &&
@@ -1275,6 +1299,29 @@ export default function IntegrationsPanel() {
           </div>
         </button>
 
+        <button type="button" onClick={() => setModal('instagram_dm')} className={tileBtn}>
+          <div className="flex h-full min-h-0 flex-col">
+            <InstagramTileMark />
+            <div className="mt-2 min-w-0 flex-1">
+              <p className="text-sm font-semibold leading-tight text-gray-900 dark:text-gray-100">Instagram DMs</p>
+              <p className="text-[10px] leading-snug text-gray-600 dark:text-gray-400 mt-0.5 line-clamp-2">
+                Conversations inbox (Sweep app)
+              </p>
+            </div>
+            <p
+              className={`mt-auto text-[10px] font-semibold uppercase tracking-wide ${
+                instagramDmDeliveryOff
+                  ? 'text-amber-700 dark:text-amber-400'
+                  : instagramDmConnected
+                    ? 'text-emerald-700 dark:text-emerald-400'
+                    : 'text-zinc-500 dark:text-zinc-400'
+              }`}
+            >
+              {instagramDmDeliveryOff ? 'Needs attention' : instagramDmConnected ? 'Connected' : 'Not connected'}
+            </p>
+          </div>
+        </button>
+
         {canManageIntegrations && (
         <>
         <button type="button" onClick={() => setModal('funnel_webhook')} className={tileBtn}>
@@ -1337,6 +1384,24 @@ export default function IntegrationsPanel() {
               canManage={canManageIntegrations}
               embedded
               onConnectionChange={refreshCloseloopSummary}
+            />
+          </div>
+        </SquareModalShell>
+      )}
+
+      {modal === 'instagram_dm' && (
+        <SquareModalShell
+          title="Instagram DMs"
+          onClose={() => {
+            setModal(null);
+            setInstagramDmReturnError(null);
+          }}
+        >
+          <div className="flex min-h-0 flex-col space-y-5">
+            <InstagramDmIntegrationCard
+              canManage={canManageIntegrations}
+              onConnectionChange={refreshInstagramDmSummary}
+              initialError={instagramDmReturnError}
             />
           </div>
         </SquareModalShell>

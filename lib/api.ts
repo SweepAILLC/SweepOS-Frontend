@@ -2857,6 +2857,109 @@ class ApiClient {
     return response.data as { status: string | null };
   }
 
+  async getInstagramDmStatus() {
+    const response = await this.client.get('/instagram-dm/status');
+    return response.data as import('@/types/instagramInbox').InstagramDmStatus;
+  }
+
+  async connectInstagramDm() {
+    const response = await this.client.get('/instagram-dm/connect');
+    return response.data as { redirect_url: string };
+  }
+
+  async connectInstagramDmWithInstagram() {
+    const response = await this.client.get('/instagram-dm/connect-instagram-login');
+    return response.data as { redirect_url: string };
+  }
+
+  async resubscribeInstagramDm() {
+    const response = await this.client.post('/instagram-dm/resubscribe');
+    return response.data as import('@/types/instagramInbox').InstagramDmStatus;
+  }
+
+  async disconnectInstagramDm() {
+    const response = await this.client.delete('/instagram-dm/disconnect');
+    return response.data as { ok: boolean; connected: boolean };
+  }
+
+  async getInstagramInboxThreads(params: {
+    filter?: import('@/types/instagramInbox').InboxFilter;
+    q?: string;
+    stage?: import('@/types/instagramInbox').InboxStage;
+    tag?: string;
+    limit?: number;
+    offset?: number;
+  }) {
+    const response = await this.client.get('/instagram-dm/inbox/threads', { params });
+    return response.data as import('@/types/instagramInbox').InboxThreadList;
+  }
+
+  async sendInstagramDm(threadId: string, text: string) {
+    const response = await this.client.post(`/instagram-dm/inbox/threads/${encodeURIComponent(threadId)}/messages`, { text });
+    return response.data as import('@/types/instagramInbox').InboxMessage;
+  }
+
+  /** Pull recent threads from Instagram for anything a webhook missed (server calls Meta at most every ~2 min). */
+  async refreshInstagramInbox() {
+    const response = await this.client.post('/instagram-dm/inbox/refresh');
+    return response.data as { refreshed: boolean; stored: number };
+  }
+
+  async setInstagramThreadStage(threadId: string, stage: import('@/types/instagramInbox').InboxStage) {
+    const response = await this.client.put(`/instagram-dm/inbox/threads/${encodeURIComponent(threadId)}/stage`, { stage });
+    return response.data as import('@/types/instagramInbox').InboxThread;
+  }
+
+  /** Mark a thread read (opening it) or unread again; shared by the whole workspace. */
+  async setInstagramThreadRead(threadId: string, read: boolean) {
+    const response = await this.client.put(`/instagram-dm/inbox/threads/${encodeURIComponent(threadId)}/read`, { read });
+    return response.data as import('@/types/instagramInbox').InboxThread;
+  }
+
+  /** Lead toggle. Off removes the thread's pipeline card unless it holds payments, calls or a client. */
+  async setInstagramThreadLead(threadId: string, isLead: boolean) {
+    const response = await this.client.put(`/instagram-dm/inbox/threads/${encodeURIComponent(threadId)}/lead`, {
+      is_lead: isLead,
+    });
+    return response.data as import('@/types/instagramInbox').LeadToggleResult;
+  }
+
+  async setInstagramThreadTags(threadId: string, tags: string[]) {
+    const response = await this.client.put(`/instagram-dm/inbox/threads/${encodeURIComponent(threadId)}/tags`, { tags });
+    return response.data as { tags: string[] };
+  }
+
+  /** One DM attachment as a blob (streamed from Meta's CDN by the backend). */
+  async getInstagramDmMedia(threadId: string, messageId: string, index: number) {
+    const response = await this.client.get(
+      `/instagram-dm/inbox/threads/${encodeURIComponent(threadId)}/messages/${encodeURIComponent(messageId)}/media/${index}`,
+      { responseType: 'blob' },
+    );
+    return response.data as Blob;
+  }
+
+  async transcribeInstagramDm(threadId: string, messageId: string) {
+    const response = await this.client.post(
+      `/instagram-dm/inbox/threads/${encodeURIComponent(threadId)}/messages/${encodeURIComponent(messageId)}/transcript`,
+    );
+    return response.data as { transcript: string };
+  }
+
+  async getInstagramInboxTags() {
+    const response = await this.client.get('/instagram-dm/inbox/tags');
+    return response.data as { tags: string[] };
+  }
+
+  async getInstagramInboxThread(threadId: string) {
+    const response = await this.client.get(`/instagram-dm/inbox/threads/${encodeURIComponent(threadId)}`);
+    return response.data as import('@/types/instagramInbox').InboxThreadDetail;
+  }
+
+  async getInstagramInboxStats(days = 30) {
+    const response = await this.client.get('/instagram-dm/inbox/stats', { params: { days } });
+    return response.data as import('@/types/instagramInbox').InboxStats;
+  }
+
   // Closeloop (AI DM setter) — dashboard URL, no key; feeds KPI DM fields
   async connectCloseloop(dashboardUrl: string) {
     const response = await this.client.post('/integrations/closeloop/connect', {
