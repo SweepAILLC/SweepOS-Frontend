@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KpiDailyEntry, KpiEntryUpdatePayload, KpiRepOption, MetricThreshold } from '@/types/kpi';
-import { totalBookings } from '@/types/kpi';
+import { isCloseloopLocked, syncSourceLabel, syncedFieldsFor, totalBookings } from '@/types/kpi';
 import { apiClient } from '@/lib/api';
 import {
   formatKpiValue,
@@ -431,9 +431,11 @@ export default function KpiCalendar({
   const [error, setError] = useState<string | null>(null);
   const [reps, setReps] = useState<KpiRepOption[]>([]);
   const [modalRepId, setModalRepId] = useState('');
-  // Org-level DM fields on a Closeloop day are synced (the API ignores edits to them);
-  // a rep's own row stays editable and adds on top.
-  const dmLocked = selected?.dm_source === 'closeloop' && !(scopedRepId || modalRepId);
+  // Org-level DM fields on a synced day (Closeloop or Instagram DMs) are counted for you
+  // (the API ignores edits to them); a rep's own row stays editable and adds on top.
+  const orgRowOpen = !(scopedRepId || modalRepId);
+  const dmLocked = orgRowOpen && syncedFieldsFor(selected?.dm_source).length > 0;
+  const fieldLocked = (field: string) => orgRowOpen && isCloseloopLocked(selected ?? undefined, field);
   const [showContributors, setShowContributors] = useState(false);
   const formLoadGen = useRef(0);
 
@@ -624,8 +626,11 @@ export default function KpiCalendar({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
               {dmLocked ? (
                 <div className="col-span-full rounded-md border border-cyan-400/30 bg-cyan-500/10 px-2.5 py-1.5 text-[11px] text-cyan-800 dark:text-cyan-200">
-                  Leads, conversations, pitches, follow-ups and bookings for this day are synced from Closeloop
-                  (every hour). Setters&apos; EODs add on top — pick a rep above to edit their part.
+                  {selected?.dm_source === 'instagram'
+                    ? 'Outbounds, conversations, follow-ups, pitches and bookings for this day are counted from'
+                    : 'Leads, conversations, pitches, follow-ups and bookings for this day are synced from'}{' '}
+                  {syncSourceLabel(selected?.dm_source)}, so no EOD is needed for them. Setters&apos; EODs still add on
+                  top — pick a rep above to add their part.
                 </div>
               ) : null}
               {!scopedRepId && !modalRepId && selected?.team_eod_totals && Object.keys(selected.team_eod_totals).length ? (
@@ -689,6 +694,7 @@ export default function KpiCalendar({
                   type="number"
                   value={(form.outreach_sent as number | null) ?? ''}
                   onChange={(e) => setNum('outreach_sent', e.target.value)}
+                  disabled={fieldLocked('outreach_sent')}
                   className="mt-1 w-full rounded solid-input px-2 py-1"
                 />
               </label>
@@ -698,7 +704,7 @@ export default function KpiCalendar({
                   type="number"
                   value={(form.respondents as number | null) ?? ''}
                   onChange={(e) => setNum('respondents', e.target.value)}
-                    disabled={dmLocked}
+                    disabled={fieldLocked('respondents')}
                   className="mt-1 w-full rounded solid-input px-2 py-1"
                 />
               </label>
@@ -708,7 +714,7 @@ export default function KpiCalendar({
                   type="number"
                   value={(form.inbound_icp_leads as number | null) ?? ''}
                   onChange={(e) => setNum('inbound_icp_leads', e.target.value)}
-                    disabled={dmLocked}
+                    disabled={fieldLocked('inbound_icp_leads')}
                   className="mt-1 w-full rounded solid-input px-2 py-1"
                 />
               </label>
@@ -718,7 +724,7 @@ export default function KpiCalendar({
                   type="number"
                   value={(form.followups_sent as number | null) ?? ''}
                   onChange={(e) => setNum('followups_sent', e.target.value)}
-                    disabled={dmLocked}
+                    disabled={fieldLocked('followups_sent')}
                   className="mt-1 w-full rounded solid-input px-2 py-1"
                 />
               </label>
@@ -728,7 +734,7 @@ export default function KpiCalendar({
                   type="number"
                   value={(form.new_conversations as number | null) ?? ''}
                   onChange={(e) => setNum('new_conversations', e.target.value)}
-                    disabled={dmLocked}
+                    disabled={fieldLocked('new_conversations')}
                   className="mt-1 w-full rounded solid-input px-2 py-1"
                 />
               </label>
@@ -738,7 +744,7 @@ export default function KpiCalendar({
                   type="number"
                   value={(form.conversations_nurtured as number | null) ?? ''}
                   onChange={(e) => setNum('conversations_nurtured', e.target.value)}
-                    disabled={dmLocked}
+                    disabled={fieldLocked('conversations_nurtured')}
                   className="mt-1 w-full rounded solid-input px-2 py-1"
                 />
               </label>
@@ -748,7 +754,7 @@ export default function KpiCalendar({
                   type="number"
                   value={(form.calls_pitched as number | null) ?? ''}
                   onChange={(e) => setNum('calls_pitched', e.target.value)}
-                    disabled={dmLocked}
+                    disabled={fieldLocked('calls_pitched')}
                   className="mt-1 w-full rounded solid-input px-2 py-1"
                 />
               </label>
@@ -761,7 +767,7 @@ export default function KpiCalendar({
                     outbound_bookings: form.outbound_bookings as number | null | undefined,
                   }) ?? ''}
                   onChange={(e) => setBookings(e.target.value)}
-                  disabled={dmLocked}
+                  disabled={fieldLocked('inbound_bookings')}
                   className="mt-1 w-full rounded solid-input px-2 py-1"
                 />
               </label>

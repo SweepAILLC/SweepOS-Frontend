@@ -14,6 +14,8 @@ import BrevoIntegrationCard from '@/components/ui/BrevoIntegrationCard';
 import DiscordIntegrationCard from '@/components/ui/DiscordIntegrationCard';
 import GhlIntegrationCard from '@/components/ui/GhlIntegrationCard';
 import CloseloopIntegrationCard from '@/components/ui/CloseloopIntegrationCard';
+import InstagramDmIntegrationCard from '@/components/ui/InstagramDmIntegrationCard';
+import { INSTAGRAM_DM_CONNECT_ERRORS, type InstagramDmStatus } from '@/types/instagramInbox';
 import FathomConnectionsCard from '@/components/ui/FathomConnectionsCard';
 import FunnelWebhookIntegrationCard from '@/components/ui/FunnelWebhookIntegrationCard';
 import ToggleSwitch from '@/components/ui/ToggleSwitch';
@@ -282,6 +284,14 @@ export default function IntegrationsPanel() {
   const [discordSummary, setDiscordSummary] = useState<DiscordStatus | null>(null);
   const [ghlSummary, setGhlSummary] = useState<GhlStatus | null>(null);
   const [closeloopSummary, setCloseloopSummary] = useState<CloseloopStatus | null>(null);
+  const [instagramDmSummary, setInstagramDmSummary] = useState<InstagramDmStatus | null>(null);
+  const [instagramDmReturnError, setInstagramDmReturnError] = useState<string | null>(null);
+  const refreshInstagramDmSummary = useCallback(async () => {
+    setInstagramDmSummary(await apiClient.getInstagramDmStatus().catch(() => null));
+  }, []);
+  useEffect(() => {
+    void refreshInstagramDmSummary();
+  }, [refreshInstagramDmSummary]);
   const [stripeConnected, setStripeConnected] = useState(false);
   const [stripeAccountId, setStripeAccountId] = useState<string | null>(null);
   const [stripeStatus, setStripeStatus] = useState<StripeConnectionStatus | null>(null);
@@ -619,6 +629,18 @@ export default function IntegrationsPanel() {
       const reason = params.get('reason');
       setError(reason ? `Instagram connect failed: ${reason.replace(/_/g, ' ')}` : 'Instagram connect failed.');
     }
+    if (params.get('instagram_dm') === 'connected') {
+      consumedOauthReturnRef.current = true;
+      setSuccess('Instagram connected. DMs show in SWEEP Setter, Conversations; content performance syncs in Marketing Intel.');
+      void refreshInstagramDmSummary();
+      void apiClient.getInstagramStatus().then(setInstagramStatus).catch(() => undefined);
+    } else if (params.get('instagram_dm') === 'error') {
+      consumedOauthReturnRef.current = true;
+      const reason = params.get('reason') || '';
+      // Shown inside the card: the panel's own load() clears the page-level error.
+      setInstagramDmReturnError(INSTAGRAM_DM_CONNECT_ERRORS[reason] || 'Instagram connect failed. Try again.');
+      setModal('instagram');
+    }
     if (params.get('meta_ads') === 'connected') {
       consumedOauthReturnRef.current = true;
       finishConnect('Meta Ads connected.', () => {
@@ -630,7 +652,7 @@ export default function IntegrationsPanel() {
       consumedOauthReturnRef.current = true;
       setError(`Meta Ads connect failed${params.get('reason') ? `: ${params.get('reason')}` : '.'}`);
     }
-  }, [finishConnect, refreshBrevoSummary, refreshDiscordSummary, refreshIntegrationSummaries]);
+  }, [finishConnect, refreshBrevoSummary, refreshDiscordSummary, refreshIntegrationSummaries, refreshInstagramDmSummary]);
 
   const refreshFathomStatus = useCallback(async () => {
     try {
@@ -987,6 +1009,8 @@ export default function IntegrationsPanel() {
   const discordConnected = discordSummary?.connected === true;
   const ghlConnected = ghlSummary?.connected === true;
   const closeloopConnected = closeloopSummary?.connected === true;
+  const instagramDmConnected = instagramDmSummary?.connected === true;
+  const instagramDmDeliveryOff = instagramDmConnected && instagramDmSummary?.webhook_subscribed === false;
   const fathomConfigured = fathomApiKey.trim().length > 0 || fathomStatus?.configured === true;
   const fathomWebhookActive =
     !fathomWebhookRegistering &&
@@ -995,6 +1019,13 @@ export default function IntegrationsPanel() {
   const calendlyConnected = calendlySummary?.connected === true;
   const whopConnected = whopSummary?.connected === true;
   const instagramConnected = instagramStatus?.connected === true;
+  // One Instagram card: Instagram Login (DMs + content) is the connection; Composio only
+  // keeps content syncing for orgs that have not reconnected yet.
+  const instagramOnComposio = instagramConnected && instagramStatus?.source !== 'instagram_login';
+  const showComposioFallback = instagramOnComposio || instagramStatus?.composio_configured === true;
+  const instagramAnyConnected = instagramDmConnected || instagramConnected;
+  const instagramNeedsAttention =
+    instagramDmDeliveryOff || (instagramOnComposio && instagramStatus?.needs_reconnect === true);
   const metaAdsConnected = metaAdsStatus?.connected === true;
 
   const tileBtn =
@@ -1184,15 +1215,19 @@ export default function IntegrationsPanel() {
             <div className="mt-2 min-w-0 flex-1">
               <p className="text-sm font-semibold leading-tight text-gray-900 dark:text-gray-100">Instagram</p>
               <p className="text-[10px] leading-snug text-gray-600 dark:text-gray-400 mt-0.5 line-clamp-2">
-                Content performance (Composio)
+                DMs &amp; content performance
               </p>
             </div>
             <p
               className={`mt-auto text-[10px] font-semibold uppercase tracking-wide ${
-                instagramConnected ? 'text-emerald-700 dark:text-emerald-400' : 'text-zinc-500 dark:text-zinc-400'
+                instagramNeedsAttention
+                  ? 'text-amber-700 dark:text-amber-400'
+                  : instagramAnyConnected
+                    ? 'text-emerald-700 dark:text-emerald-400'
+                    : 'text-zinc-500 dark:text-zinc-400'
               }`}
             >
-              {instagramConnected ? 'Connected' : 'Not connected'}
+              {instagramNeedsAttention ? 'Needs attention' : instagramAnyConnected ? 'Connected' : 'Not connected'}
             </p>
           </div>
         </button>
@@ -2051,8 +2086,37 @@ export default function IntegrationsPanel() {
       )}
 
       {modal === 'instagram' && (
-        <SquareModalShell title="Instagram" onClose={() => setModal(null)}>
+        <SquareModalShell
+          title="Instagram"
+          onClose={() => {
+            setModal(null);
+            setInstagramDmReturnError(null);
+          }}
+        >
           <div className="flex min-h-0 flex-col space-y-5">
+            <InstagramDmIntegrationCard
+              canManage={canManageIntegrations}
+              onConnectionChange={() => {
+                void refreshInstagramDmSummary();
+                void apiClient.getInstagramStatus().then(setInstagramStatus).catch(() => undefined);
+              }}
+              initialError={instagramDmReturnError}
+              contentSource={instagramStatus?.connected ? (instagramStatus.source ?? 'composio') : null}
+            />
+            {showComposioFallback ? (
+            <details
+              open={instagramOnComposio && !instagramDmConnected}
+              className="rounded-xl border-2 border-zinc-200 px-4 py-3 dark:border-zinc-700"
+            >
+              <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-zinc-700 dark:text-zinc-300">
+                Older connection: Composio
+              </summary>
+              <div className="mt-3 flex min-h-0 flex-col space-y-5">
+              <p className="text-xs text-zinc-700 dark:text-zinc-300">
+                {instagramOnComposio
+                  ? 'Content performance still syncs through Composio. Connect with Instagram above to move it to your Instagram connection; you can then disconnect Composio.'
+                  : 'Content performance now syncs through your Instagram connection. This Composio setup is no longer used and can be disconnected.'}
+              </p>
             <BeginnerSetupGuide
               intro="Each organization connects its own Instagram through Composio. You save your Composio API key here (not a Sweep server env var), then link Instagram so Marketing Intel can show content performance."
               steps={[
@@ -2360,6 +2424,9 @@ export default function IntegrationsPanel() {
                 ) : null}
               </div>
             )}
+              </div>
+            </details>
+            ) : null}
           </div>
         </SquareModalShell>
       )}

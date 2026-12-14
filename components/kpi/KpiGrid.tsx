@@ -5,7 +5,7 @@ import type {
   KpiMonthlyRollup,
   MetricThreshold,
 } from '@/types/kpi';
-import { isCloseloopLocked, totalBookings } from '@/types/kpi';
+import { isCloseloopLocked, syncSourceLabel, totalBookings } from '@/types/kpi';
 import { apiClient } from '@/lib/api';
 import { TERMINAL_CHART_REFRESH_EVENT } from '@/lib/cache';
 import { debounce } from '@/lib/debounce';
@@ -545,7 +545,7 @@ export default function KpiGrid({
                           onClick={() => startEdit(d, col, raw)}
                           title={
                             closeloopLocked
-                              ? 'Synced from Closeloop every hour; setters\' EODs add on top'
+                              ? `Counted from ${syncSourceLabel(entryByDate.get(d)?.dm_source)}; setters' EODs add on top`
                               : teamLocked
                               ? `Includes ${teamPart(d, col.key)} from team EODs — edit the org-only part from the calendar`
                               : col.dataSource === 'calculated'
