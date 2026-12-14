@@ -1392,6 +1392,29 @@ export interface PipelineDigestSettings {
   send_hour: number;
 }
 
+export interface OrgReportSettings {
+  enabled: boolean;
+  /** 0 = Monday ... 6 = Sunday, in the org's timezone */
+  weekday: number;
+  send_hour: number;
+  timezone: string;
+  last_sent_at?: string | null;
+  last_period_start?: string | null;
+  last_period_end?: string | null;
+  last_status?: 'generated' | 'sent' | 'skipped' | 'failed' | null;
+}
+
+export interface OrgReportLatest {
+  period_start: string;
+  period_end: string;
+  status: 'generated' | 'sent' | 'skipped' | 'failed';
+  ai_used: boolean;
+  subject?: string | null;
+  html?: string | null;
+  sent_at?: string | null;
+  created_at: string;
+}
+
 class ApiClient {
   private client: AxiosInstance;
   /**
@@ -1790,6 +1813,29 @@ class ApiClient {
   async sendPipelineDigestTest(): Promise<{ success: boolean; message: string; recipients: string[] }> {
     const response = await this.client.post('/pipeline-notifications/settings/test');
     return response.data;
+  }
+
+  async getOrgReportSettings(): Promise<OrgReportSettings> {
+    const response = await this.client.get('/org-reports/settings');
+    return response.data;
+  }
+
+  async updateOrgReportSettings(
+    patch: Partial<Pick<OrgReportSettings, 'enabled' | 'weekday' | 'send_hour'>>
+  ): Promise<OrgReportSettings> {
+    const response = await this.client.patch('/org-reports/settings', patch);
+    return response.data;
+  }
+
+  async sendOrgReportTest(): Promise<{ success: boolean; message: string; recipients: string[]; ai_used?: boolean }> {
+    // Builds the real report (one AI call), so allow longer than the default timeout.
+    const response = await this.client.post('/org-reports/test', undefined, { timeout: 180000 });
+    return response.data;
+  }
+
+  async getLatestOrgReport(): Promise<OrgReportLatest | null> {
+    const response = await this.client.get('/org-reports/latest');
+    return response.data ?? null;
   }
 
   async updateClient(id: string, data: any) {
@@ -2855,9 +2901,29 @@ class ApiClient {
     return response.data as import('@/types/instagramInbox').InboxMessage;
   }
 
+  /** Pull recent threads from Instagram for anything a webhook missed (server calls Meta at most every ~2 min). */
+  async refreshInstagramInbox() {
+    const response = await this.client.post('/instagram-dm/inbox/refresh');
+    return response.data as { refreshed: boolean; stored: number };
+  }
+
   async setInstagramThreadStage(threadId: string, stage: import('@/types/instagramInbox').InboxStage) {
     const response = await this.client.put(`/instagram-dm/inbox/threads/${encodeURIComponent(threadId)}/stage`, { stage });
     return response.data as import('@/types/instagramInbox').InboxThread;
+  }
+
+  /** Mark a thread read (opening it) or unread again; shared by the whole workspace. */
+  async setInstagramThreadRead(threadId: string, read: boolean) {
+    const response = await this.client.put(`/instagram-dm/inbox/threads/${encodeURIComponent(threadId)}/read`, { read });
+    return response.data as import('@/types/instagramInbox').InboxThread;
+  }
+
+  /** Lead toggle. Off removes the thread's pipeline card unless it holds payments, calls or a client. */
+  async setInstagramThreadLead(threadId: string, isLead: boolean) {
+    const response = await this.client.put(`/instagram-dm/inbox/threads/${encodeURIComponent(threadId)}/lead`, {
+      is_lead: isLead,
+    });
+    return response.data as import('@/types/instagramInbox').LeadToggleResult;
   }
 
   async setInstagramThreadTags(threadId: string, tags: string[]) {
