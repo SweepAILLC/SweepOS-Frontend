@@ -253,8 +253,38 @@ export function totalBookings(e: { inbound_bookings?: number | null; outbound_bo
   return (e.inbound_bookings ?? 0) + (e.outbound_bookings ?? 0);
 }
 
+/**
+ * Org-level fields the Instagram DM sync counts on a dm_source='instagram' day (no EOD
+ * needed). Setters' EODs still add on top. Inbound ICP and offers made stay manual.
+ */
+export const INSTAGRAM_OWNED_FIELDS: readonly string[] = [
+  'new_conversations',
+  'outreach_sent',
+  'respondents',
+  'conversations_nurtured',
+  'followups_sent',
+  'calls_pitched',
+  'inbound_bookings',
+];
+
+/** Org-row fields a sync owns on this day (empty on a manual day). */
+export function syncedFieldsFor(dmSource: string | null | undefined): readonly string[] {
+  if (dmSource === 'closeloop') return CLOSELOOP_OWNED_FIELDS;
+  if (dmSource === 'instagram') return INSTAGRAM_OWNED_FIELDS;
+  return [];
+}
+
+/** Where a synced day's DM numbers come from, for labels. */
+export function syncSourceLabel(dmSource: string | null | undefined): string | null {
+  if (dmSource === 'closeloop') return 'Closeloop (every hour)';
+  if (dmSource === 'instagram') return 'your Instagram DMs (every 10 minutes)';
+  return null;
+}
+
+/** The org-level value of this field on this day is synced (Closeloop or Instagram DMs); edits are ignored. */
 export function isCloseloopLocked(entry: { dm_source?: string | null } | undefined, field: string): boolean {
-  return entry?.dm_source === 'closeloop' && CLOSELOOP_OWNED_FIELDS.includes(field);
+  const f = field === 'outbound_bookings' ? 'inbound_bookings' : field;
+  return syncedFieldsFor(entry?.dm_source).includes(f);
 }
 
 /** One period's totals for one rep — mirrors backend KpiRepPerformanceMetrics. */

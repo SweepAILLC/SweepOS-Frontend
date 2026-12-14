@@ -28,6 +28,7 @@ import {
   legacyTabOpensPipeline,
   VALID_TAB_IDS,
 } from '@/lib/tabs';
+import { setPipelineGridIntent } from '@/lib/pipelineStore';
 import {
   canAccessTab,
   canAccessTerminalPriorities,
@@ -376,12 +377,17 @@ export default function Dashboard() {
       if (tab === 'brevo' || tab === 'integrations') {
         setActiveTab('settings');
         const nextQuery: Record<string, string> = { tab: 'settings', section: 'integrations' };
-        if (router.query.instagram === 'connected') nextQuery.instagram = 'connected';
-        if (router.query.instagram === 'error') {
-          nextQuery.instagram = 'error';
-          if (typeof router.query.reason === 'string' && router.query.reason) {
-            nextQuery.reason = router.query.reason;
+        // Keep each OAuth return result (and its reason) so the Integrations panel can show it.
+        let returnedWithError = false;
+        for (const key of ['instagram', 'instagram_dm', 'meta_ads']) {
+          const value = router.query[key];
+          if (value === 'connected' || value === 'error') {
+            nextQuery[key] = value;
+            if (value === 'error') returnedWithError = true;
           }
+        }
+        if (returnedWithError && typeof router.query.reason === 'string' && router.query.reason) {
+          nextQuery.reason = router.query.reason;
         }
         router.replace({ pathname: '/', query: nextQuery }, undefined, { shallow: true });
         return;
@@ -392,13 +398,20 @@ export default function Dashboard() {
         const viewParam = typeof router.query.view === 'string' ? router.query.view : '';
         const fidParam = typeof rawFid === 'string' ? rawFid : '';
         const subParam = typeof router.query.sub === 'string' ? router.query.sub : '';
-        const consumeKey = `${tabValue}|${viewParam}|${fidParam}|${subParam}`;
+        const clientKey = typeof router.query.client === 'string' ? router.query.client : '';
+        const consumeKey = `${tabValue}|${viewParam}|${fidParam}|${subParam}|${clientKey}`;
         // Same deep-link already applied — do not re-setActiveTab (would fight navbar clicks
         // while sticky ?tab=kpi_command_center&view=… remains in the URL).
         if (lastConsumedDeepLinkRef.current === consumeKey) {
           return;
         }
         lastConsumedDeepLinkRef.current = consumeKey;
+        // Email links (weekly report, daily follow-ups): ?tab=pipeline&client=<id> opens that
+        // client's drawer, as the bell does. The client is fetched org-scoped by the board.
+        const clientParam = typeof router.query.client === 'string' ? router.query.client : '';
+        if (tabValue === 'pipeline' && /^[0-9a-f-]{36}$/i.test(clientParam)) {
+          setPipelineGridIntent({ openClientId: clientParam });
+        }
         if (tabValue === 'kpi_command_center') {
           // Team KPIs was folded into Funnels → Organic (team cards under the calendar).
           setActiveTab('funnels');
