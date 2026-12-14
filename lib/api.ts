@@ -1670,8 +1670,8 @@ class ApiClient {
       if (cached != null) return sanitizeClientsList(cached);
     }
     const params: any = lifecycleState ? { lifecycle_state: lifecycleState } : {};
-    // Cap client list size for performance; backend also enforces an upper bound
-    params.limit = 200;
+    // Backend allows 1000. 200 hid older cards (Sweep Internal is 225).
+    params.limit = 1000;
     const data = await withRetry(
       async () => {
         const response = await this.client.get('/clients', { params });
