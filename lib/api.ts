@@ -183,6 +183,8 @@ export interface InstagramStatus {
   last_sync_at?: string | null;
   needs_reconnect?: boolean;
   message?: string | null;
+  /** Where content performance syncs from: the Instagram Login connection, or legacy Composio. */
+  source?: 'instagram_login' | 'composio' | null;
 }
 
 export interface InstagramPostCard {

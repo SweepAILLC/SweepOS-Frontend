@@ -10,19 +10,22 @@ const panel =
   'space-y-2 rounded-xl border-2 border-zinc-200 bg-zinc-50/80 px-4 py-3 dark:border-zinc-700 dark:bg-zinc-900/40';
 
 /**
- * Instagram DMs through the Sweep Meta app (Facebook Login for Business). Feeds the
- * read-only Conversations inbox in the SWEEP Setter tab. Reading only: this connection
- * never sends a message, so it runs alongside SWEEP Setter / Closeloop.
+ * The org's Instagram connection through Sweep's own Meta app. Instagram Login feeds the
+ * Conversations inbox (SWEEP Setter tab) and, once insights are granted, content
+ * performance in Marketing Intel. Facebook Login (a Page) remains a DM-only fallback.
  */
 export default function InstagramDmIntegrationCard({
   canManage,
   onConnectionChange,
   initialError = null,
+  contentSource = null,
 }: {
   canManage: boolean;
   onConnectionChange?: () => void;
   /** A failed connect's reason, from the OAuth return URL. */
   initialError?: string | null;
+  /** Where content performance syncs from today (null: not syncing). */
+  contentSource?: 'instagram_login' | 'composio' | null;
 }) {
   const [status, setStatus] = useState<InstagramDmStatus | null>(null);
   const [loading, setLoading] = useState(true);
@@ -99,9 +102,9 @@ export default function InstagramDmIntegrationCard({
   return (
     <div className="space-y-5">
       <p className={muted}>
-        Brings your Instagram DMs into Sweep&apos;s Conversations inbox through Sweep&apos;s own Meta app: every thread,
-        which ad or link started it, and who is still waiting on a reply. Sweep only reads messages here. Replies stay in
-        Instagram, or with SWEEP Setter if you run it.
+        One connection for your Instagram professional account, through Sweep&apos;s own Meta app. Your DMs come into the
+        Conversations inbox: every thread, which ad or link started it, and who is still waiting on a reply. Your posts
+        and their insights feed content performance in Marketing Intel.
       </p>
 
       <div className={panel}>
@@ -119,6 +122,14 @@ export default function InstagramDmIntegrationCard({
               </p>
             ) : status?.webhook_subscribed ? (
               <p className={muted}>New messages arrive within seconds.</p>
+            ) : null}
+            {contentSource === 'instagram_login' ? (
+              <p className={muted}>Content performance syncs through this connection.</p>
+            ) : status?.login_type !== 'facebook_login_for_business' ? (
+              <p className="text-xs font-medium text-amber-800 dark:text-amber-200">
+                Reconnect to also sync content performance from this account
+                {contentSource === 'composio' ? ' (it syncs through Composio until then)' : ''}.
+              </p>
             ) : null}
           </div>
         ) : (
@@ -188,7 +199,7 @@ export default function InstagramDmIntegrationCard({
       </div>
       {!canManage ? (
         <p className="text-[11px] font-medium text-amber-800 dark:text-amber-200">
-          Only admins and owners can connect Instagram DMs.
+          Only admins and owners can connect Instagram.
         </p>
       ) : null}
     </div>
