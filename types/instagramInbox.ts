@@ -1,6 +1,6 @@
 /** Instagram Conversations inbox, served by /instagram-dm/inbox. */
 
-export type InboxFilter = 'all' | 'awaiting_reply' | 'ads';
+export type InboxFilter = 'all' | 'unread' | 'awaiting_reply' | 'ads' | 'not_leads';
 
 /** What opened the thread: click-to-DM ad, ig.me link, story reply, or a plain DM. */
 export type ThreadSource = 'ad' | 'link' | 'story' | 'dm';
@@ -29,6 +29,18 @@ export interface InboxThread {
   stage: InboxStage | null;
   client_id: string | null;
   tags: string[];
+  /** The lead wrote last and nobody in the workspace has opened the thread since. */
+  unread: boolean;
+  /** Off for friends and family: no pipeline card, left out of stats and automatic KPIs. */
+  is_lead: boolean;
+}
+
+export interface LeadToggleResult {
+  thread: InboxThread;
+  /** Turning Lead off deleted the thread's pipeline card. */
+  card_removed: boolean;
+  /** The card was kept (only unlinked) because it holds real history. */
+  card_kept_reason: string | null;
 }
 
 export type ReplyWindow = 'open' | 'human_agent' | 'closed';
@@ -89,6 +101,8 @@ export interface InboxStats {
   ad_threads: number;
   ad_threads_awaiting_reply: number;
   median_first_reply_minutes: number | null;
+  /** Lead threads whose newest message nobody has opened. */
+  unread?: number;
 }
 
 export interface InstagramDmStatus {

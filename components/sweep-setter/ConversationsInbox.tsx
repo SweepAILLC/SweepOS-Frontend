@@ -20,9 +20,31 @@ const STATS_DAYS = 30;
 
 const FILTERS: { key: InboxFilter; label: string }[] = [
   { key: 'all', label: 'All' },
-  { key: 'awaiting_reply', label: 'Waiting on a reply' },
+  { key: 'unread', label: 'Unread' },
+  { key: 'awaiting_reply', label: 'Needs reply' },
   { key: 'ads', label: 'From ads' },
+  { key: 'not_leads', label: 'Not leads' },
 ];
+
+/** Where a thread stands for the team: new and unopened, opened but unanswered, answered, or not a lead. */
+type ReplyState = 'unread' | 'needs_reply' | 'replied' | 'not_lead';
+
+function replyState(t: InboxThread): ReplyState {
+  if (!t.is_lead) return 'not_lead';
+  if (t.unread) return 'unread';
+  return t.awaiting_reply ? 'needs_reply' : 'replied';
+}
+
+const REPLY_STATE_CHIP: Record<ReplyState, { label: string; className: string }> = {
+  unread: { label: 'New', className: 'bg-sky-500 text-white' },
+  needs_reply: { label: 'Needs reply', className: 'bg-amber-500/15 text-amber-700 dark:text-amber-300' },
+  replied: { label: 'Replied', className: 'bg-gray-500/10 text-gray-500 dark:text-gray-400' },
+  not_lead: { label: 'Not a lead', className: 'bg-gray-500/10 text-gray-500 dark:text-gray-400' },
+};
+
+function profileUrl(username: string): string {
+  return `https://www.instagram.com/${encodeURIComponent(username.replace(/^@/, ''))}/`;
+}
 
 const SOURCE_LABEL: Record<ThreadSource, string> = {
   ad: 'Ad',
@@ -345,24 +367,45 @@ function SetterBanner({
 }
 
 function ThreadRow({ t, active, onOpen }: { t: InboxThread; active: boolean; onOpen: () => void }) {
-  const left = t.awaiting_reply ? windowLeft(t.window_closes_at) : null;
+  const state = replyState(t);
+  const left = t.awaiting_reply && t.is_lead ? windowLeft(t.window_closes_at) : null;
+  const unread = state === 'unread';
+  const chip = REPLY_STATE_CHIP[state];
   return (
     <button
       type="button"
       onClick={onOpen}
-      className={`w-full text-left px-4 py-3 border-b border-gray-200/60 dark:border-white/5 transition-colors ${
-        active ? 'bg-violet-500/10' : 'hover:bg-gray-500/5'
-      }`}
+      aria-label={`${name(t)}, ${chip.label}`}
+      className={`relative w-full text-left px-4 py-3 border-b border-gray-200/60 dark:border-white/5 transition-colors ${
+        active ? 'bg-violet-500/10' : unread ? 'bg-sky-500/[0.07] hover:bg-sky-500/10' : 'hover:bg-gray-500/5'
+      } ${state === 'not_lead' ? 'opacity-60' : ''}`}
     >
+      {unread ? <span aria-hidden className="absolute inset-y-0 left-0 w-1 bg-sky-500" /> : null}
       <div className="flex items-center justify-between gap-2">
-        <span className="truncate text-sm font-medium text-gray-900 dark:text-gray-100">{name(t)}</span>
-        <span className="shrink-0 text-xs text-gray-500">{ago(t.last_message_at)}</span>
+        <span className="flex min-w-0 items-center gap-1.5">
+          {unread ? <span aria-hidden className="h-2 w-2 shrink-0 rounded-full bg-sky-500" /> : null}
+          <span
+            className={`truncate text-sm ${
+              unread ? 'font-bold text-gray-900 dark:text-white' : 'font-medium text-gray-900 dark:text-gray-100'
+            }`}
+          >
+            {name(t)}
+          </span>
+        </span>
+        <span className={`shrink-0 text-xs ${unread ? 'font-semibold text-sky-600 dark:text-sky-400' : 'text-gray-500'}`}>
+          {ago(t.last_message_at)}
+        </span>
       </div>
-      <p className="mt-0.5 truncate text-xs text-gray-600 dark:text-gray-400">
+      <p
+        className={`mt-0.5 truncate text-xs ${
+          unread ? 'font-medium text-gray-900 dark:text-gray-100' : 'text-gray-600 dark:text-gray-400'
+        }`}
+      >
         {t.last_direction === 'outbound' ? 'You: ' : ''}
         {previewText(t)}
       </p>
       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+        <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${chip.className}`}>{chip.label}</span>
         {t.source_type ? (
           <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${SOURCE_CLASS[t.source_type]}`}>{SOURCE_LABEL[t.source_type]}</span>
         ) : null}
@@ -374,10 +417,10 @@ function ThreadRow({ t, active, onOpen }: { t: InboxThread; active: boolean; onO
             {tag}
           </span>
         ))}
-        {t.awaiting_reply ? (
+        {t.awaiting_reply && t.is_lead ? (
           <span
             className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
-              left ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300' : 'bg-red-500/10 text-red-700 dark:text-red-300'
+              left ? 'bg-gray-500/10 text-gray-600 dark:text-gray-300' : 'bg-red-500/10 text-red-700 dark:text-red-300'
             }`}
           >
             {left ?? 'Reply window missed'}
@@ -439,6 +482,7 @@ function ThreadTags({
   const quickTags = DEFAULT_TAGS.filter((d) => !thread.tags.some((t) => t.toLowerCase() === d.toLowerCase()));
   return (
     <div className="mt-2 space-y-2">
+      {thread.is_lead ? (
       <div className="flex flex-wrap items-center gap-1.5">
         {INBOX_STAGES.map((s) => (
           <button
@@ -457,6 +501,7 @@ function ThreadTags({
           </button>
         ))}
       </div>
+      ) : null}
       <div className="flex flex-wrap items-center gap-1.5">
         {thread.tags.map((tag) => (
           <span
@@ -508,7 +553,7 @@ function ThreadTags({
           ))}
         </datalist>
       </div>
-      {stageColumn ? <p className="text-[11px] text-gray-500">In Pipeline: {stageColumn}</p> : null}
+      {stageColumn && thread.is_lead ? <p className="text-[11px] text-gray-500">In Pipeline: {stageColumn}</p> : null}
       {error ? <p className="text-[11px] text-red-600 dark:text-red-400">{error}</p> : null}
     </div>
   );
@@ -592,6 +637,92 @@ function Composer({
   );
 }
 
+/** Lead switch. Off (friends and family) keeps the chat out of KPIs and removes its Pipeline card. */
+function LeadToggle({ thread, onChange }: { thread: InboxThread; onChange: (patch: Partial<InboxThread>) => void }) {
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    setConfirming(false);
+    setNote(null);
+    setError(null);
+  }, [thread.id]);
+
+  const apply = async (isLead: boolean) => {
+    setBusy(true);
+    setError(null);
+    setNote(null);
+    try {
+      const r = await apiClient.setInstagramThreadLead(thread.id, isLead);
+      onChange({ is_lead: r.thread.is_lead, client_id: r.thread.client_id, stage: r.thread.stage });
+      if (r.card_removed) setNote('Removed from Pipeline.');
+      else if (r.card_kept_reason) setNote(`Pipeline card kept because ${r.card_kept_reason}; this chat is no longer linked to it.`);
+    } catch (e) {
+      setError(apiError(e, 'Could not change Lead.'));
+    } finally {
+      setBusy(false);
+      setConfirming(false);
+    }
+  };
+
+  const onToggle = () => {
+    if (thread.is_lead && thread.client_id) {
+      setConfirming(true);
+      return;
+    }
+    void apply(!thread.is_lead);
+  };
+
+  return (
+    <div className="relative flex flex-col items-end">
+      <div className="flex items-center gap-2">
+        <span className="text-xs font-medium text-gray-700 dark:text-gray-300">Lead</span>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={thread.is_lead}
+          aria-label="Lead"
+          title={thread.is_lead ? 'Counts in KPIs and can go on the Pipeline' : 'Friend or family: left out of KPIs and the Pipeline'}
+          disabled={busy}
+          onClick={onToggle}
+          className={`relative h-5 w-9 shrink-0 rounded-full transition-colors disabled:opacity-60 ${
+            thread.is_lead ? 'bg-violet-600' : 'bg-gray-300 dark:bg-white/20'
+          }`}
+        >
+          <span
+            className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform ${
+              thread.is_lead ? 'translate-x-4' : 'translate-x-0'
+            }`}
+          />
+        </button>
+      </div>
+      {confirming ? (
+        <div className="mt-2 w-64 rounded-lg border border-gray-200 bg-white p-3 text-xs shadow-lg dark:border-white/10 dark:bg-gray-900">
+          <p className="text-gray-700 dark:text-gray-200">
+            {name(thread)} is on the Pipeline. Turning Lead off takes their card off the Pipeline and leaves this chat out of KPIs.
+          </p>
+          <div className="mt-2 flex justify-end gap-2">
+            <button type="button" className="px-2 py-1 text-gray-600 hover:underline dark:text-gray-300" onClick={() => setConfirming(false)}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              className="rounded-md bg-red-600 px-2 py-1 font-semibold text-white hover:bg-red-700 disabled:opacity-60"
+              onClick={() => void apply(false)}
+            >
+              Take off Pipeline
+            </button>
+          </div>
+        </div>
+      ) : null}
+      {note ? <p className="mt-1 max-w-[16rem] text-right text-[11px] text-gray-500">{note}</p> : null}
+      {error ? <p className="mt-1 max-w-[16rem] text-right text-[11px] text-red-600 dark:text-red-400">{error}</p> : null}
+    </div>
+  );
+}
+
 function ThreadView({
   detail,
   loading,
@@ -599,6 +730,7 @@ function ThreadView({
   setterLive,
   onThreadChange,
   onSent,
+  onMarkUnread,
 }: {
   detail: InboxThreadDetail | null;
   loading: boolean;
@@ -606,6 +738,7 @@ function ThreadView({
   setterLive: boolean;
   onThreadChange: (patch: Partial<InboxThread>) => void;
   onSent: (m: InboxThreadDetail['messages'][number]) => void;
+  onMarkUnread: () => void;
 }) {
   const endRef = useRef<HTMLDivElement | null>(null);
   const count = detail?.messages.length ?? 0;
@@ -618,7 +751,31 @@ function ThreadView({
   return (
     <div className="flex h-full flex-col">
       <div className="border-b border-gray-200/60 dark:border-white/5 px-4 py-3">
-        <p className="text-sm font-semibold text-gray-900 dark:text-gray-100">{name(t)}</p>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          {t.participant_username ? (
+            <a
+              href={profileUrl(t.participant_username)}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Open their Instagram profile in a new tab"
+              className="text-sm font-semibold text-gray-900 hover:text-violet-600 hover:underline dark:text-gray-100 dark:hover:text-violet-300"
+            >
+              {name(t)}
+              <span aria-hidden className="ml-1 text-xs text-gray-400">↗</span>
+              <span className="sr-only"> (opens Instagram in a new tab)</span>
+            </a>
+          ) : (
+            <p className="text-sm font-semibold text-gray-900 dark:text-gray-100">{name(t)}</p>
+          )}
+          <div className="flex items-center gap-3">
+            {t.awaiting_reply && t.is_lead && !t.unread ? (
+              <button type="button" onClick={onMarkUnread} className="text-xs font-medium text-sky-600 hover:underline dark:text-sky-400">
+                Mark unread
+              </button>
+            ) : null}
+            <LeadToggle thread={t} onChange={onThreadChange} />
+          </div>
+        </div>
         <p className="text-xs text-gray-500">
           {t.source_type ? STARTED_FROM[t.source_type] : ''}
           {t.source_type === 'ad' && t.ad_id ? ` (ad ${t.ad_id})` : ''}
@@ -745,6 +902,7 @@ export default function ConversationsInbox({
           last_message_preview: m.text,
           last_message_type: m.message_type,
           awaiting_reply: false,
+          unread: false,
         });
       }
     },
@@ -763,7 +921,18 @@ export default function ConversationsInbox({
     apiClient
       .getInstagramInboxThread(selected)
       .then((d) => {
-        if (live) setDetail(d);
+        if (!live) return;
+        setDetail(d);
+        if (d.thread.unread) {
+          // Opening the thread reads it for the whole team.
+          apiClient
+            .setInstagramThreadRead(d.thread.id, true)
+            .then(() => {
+              patchThread(d.thread.id, { unread: false });
+              setStats((s) => (s && s.unread ? { ...s, unread: s.unread - 1 } : s));
+            })
+            .catch(() => undefined);
+        }
       })
       .catch(() => {
         if (live) setDetail(null);
@@ -774,7 +943,19 @@ export default function ConversationsInbox({
     return () => {
       live = false;
     };
-  }, [selected]);
+  }, [selected, patchThread]);
+
+  const markUnread = useCallback(() => {
+    if (!detail) return;
+    const id = detail.thread.id;
+    apiClient
+      .setInstagramThreadRead(id, false)
+      .then(() => {
+        patchThread(id, { unread: true });
+        setStats((s) => (s ? { ...s, unread: (s.unread ?? 0) + 1 } : s));
+      })
+      .catch(() => undefined);
+  }, [detail, patchThread]);
 
   const notConnected = dm !== null && !dm.connected;
 
@@ -805,6 +986,9 @@ export default function ConversationsInbox({
               }`}
             >
               {f.label}
+              {f.key === 'unread' && stats?.unread ? (
+                <span className="ml-1 rounded-full bg-sky-500 px-1.5 text-[10px] font-semibold text-white">{stats.unread}</span>
+              ) : null}
             </button>
           ))}
         </div>
@@ -887,6 +1071,7 @@ export default function ConversationsInbox({
               setterLive={setterLive}
               onThreadChange={(patch) => detail && patchThread(detail.thread.id, patch)}
               onSent={onSent}
+              onMarkUnread={markUnread}
             />
           </div>
         </div>

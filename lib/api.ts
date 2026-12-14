@@ -2858,6 +2858,20 @@ class ApiClient {
     return response.data as import('@/types/instagramInbox').InboxThread;
   }
 
+  /** Mark a thread read (opening it) or unread again; shared by the whole workspace. */
+  async setInstagramThreadRead(threadId: string, read: boolean) {
+    const response = await this.client.put(`/instagram-dm/inbox/threads/${encodeURIComponent(threadId)}/read`, { read });
+    return response.data as import('@/types/instagramInbox').InboxThread;
+  }
+
+  /** Lead toggle. Off removes the thread's pipeline card unless it holds payments, calls or a client. */
+  async setInstagramThreadLead(threadId: string, isLead: boolean) {
+    const response = await this.client.put(`/instagram-dm/inbox/threads/${encodeURIComponent(threadId)}/lead`, {
+      is_lead: isLead,
+    });
+    return response.data as import('@/types/instagramInbox').LeadToggleResult;
+  }
+
   async setInstagramThreadTags(threadId: string, tags: string[]) {
     const response = await this.client.put(`/instagram-dm/inbox/threads/${encodeURIComponent(threadId)}/tags`, { tags });
     return response.data as { tags: string[] };
