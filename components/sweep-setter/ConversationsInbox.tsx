@@ -661,7 +661,14 @@ function OwnerChip({
             <>
               <div className="max-h-56 overflow-y-auto">
                 {[...(me ? [me] : []), ...others].map((m) => (
-                  <button key={m.user_id} type="button" disabled={busy} onClick={() => void assign(m.user_id)} className={optionClass}>
+                  <button
+                    key={m.user_id}
+                    type="button"
+                    disabled={busy}
+                    title={team.labels[m.user_id] ?? m.name}
+                    onClick={() => void assign(m.user_id)}
+                    className={optionClass}
+                  >
                     <Avatar member={m} />
                     <span className="min-w-0 flex-1 truncate">
                       {team.labels[m.user_id] ?? m.name}
@@ -1325,12 +1332,18 @@ function AttributionText({
   attribution: NonNullable<InboxThreadDetail['attribution']>;
   team: InboxTeam;
 }) {
-  const label = (id: string | null) => (id ? (team.labels[id] ?? 'Former member') : null);
-  const setter = label(attribution.setter_user_id);
-  const closer = label(attribution.closer_user_id);
+  const short = (id: string | null) => (id ? (team.byId[id]?.name ?? 'Former member') : null);
+  const full = (id: string | null) => (id ? (team.labels[id] ?? 'Former member') : '');
+  const setter = short(attribution.setter_user_id);
+  const closer = short(attribution.closer_user_id);
   if (!setter && !closer) return null;
+  const why = "Setter: owner when the lead booked. Closer: from the Close Survey, else the booked call's host.";
   return (
-    <span title="Setter: owner when the lead booked. Closer: from the Close Survey, else the booked call's host.">
+    <span
+      title={[setter ? `Setter: ${full(attribution.setter_user_id)}` : '', closer ? `Closer: ${full(attribution.closer_user_id)}` : '', why]
+        .filter(Boolean)
+        .join('\n')}
+    >
       {setter ? ` · Setter ${setter}` : ''}
       {closer ? ` · Closer ${closer}` : ''}
     </span>
