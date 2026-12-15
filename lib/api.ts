@@ -2890,6 +2890,7 @@ class ApiClient {
     stage?: import('@/types/instagramInbox').InboxStage;
     /** Several tags: a thread matches if it has any of them. */
     tag?: string[];
+    assignee?: string;
     limit?: number;
     offset?: number;
   }) {
@@ -2963,6 +2964,14 @@ class ApiClient {
 
   async setInstagramThreadStage(threadId: string, stage: import('@/types/instagramInbox').InboxStage) {
     const response = await this.client.put(`/instagram-dm/inbox/threads/${encodeURIComponent(threadId)}/stage`, { stage });
+    return response.data as import('@/types/instagramInbox').InboxThread;
+  }
+
+  /** Give a thread an owner (its setter) or clear it with null. Admins assign anyone; members claim or release their own. */
+  async setInstagramThreadAssignee(threadId: string, userId: string | null) {
+    const response = await this.client.put(`/instagram-dm/inbox/threads/${encodeURIComponent(threadId)}/assignee`, {
+      user_id: userId,
+    });
     return response.data as import('@/types/instagramInbox').InboxThread;
   }
 
