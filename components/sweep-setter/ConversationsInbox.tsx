@@ -519,11 +519,21 @@ function SetterBanner({
 interface InboxTeam {
   members: TeamMember[];
   byId: Record<string, TeamMember>;
+  /** Display name, with the email added when two members share a name. */
+  labels: Record<string, string>;
   meId: string | null;
   isAdmin: boolean;
 }
 
-const EMPTY_TEAM: InboxTeam = { members: [], byId: {}, meId: null, isAdmin: false };
+const EMPTY_TEAM: InboxTeam = { members: [], byId: {}, labels: {}, meId: null, isAdmin: false };
+
+function memberLabels(members: TeamMember[]): Record<string, string> {
+  const counts: Record<string, number> = {};
+  for (const m of members) counts[m.name] = (counts[m.name] ?? 0) + 1;
+  return Object.fromEntries(
+    members.map((m) => [m.user_id, counts[m.name] > 1 && m.email ? `${m.name} (${m.email})` : m.name]),
+  );
+}
 
 function initials(full: string): string {
   const parts = full.replace(/@.*/, '').split(/[\s._-]+/).filter(Boolean);
@@ -626,7 +636,11 @@ function OwnerChip({
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="listbox"
         aria-expanded={open}
-        title={owner ? `Owned by ${owner.name}: credited as setter if this lead books` : 'Give this conversation an owner'}
+        title={
+          owner
+            ? `Owned by ${team.labels[owner.user_id] ?? owner.name}: credited as setter if this lead books`
+            : 'Give this conversation an owner'
+        }
         className={`inline-flex items-center gap-1.5 rounded-full py-0.5 pr-2 text-xs font-medium transition-colors ${
           owner
             ? 'bg-gray-500/5 pl-0.5 text-gray-700 hover:bg-gray-500/10 dark:text-gray-200'
@@ -650,7 +664,7 @@ function OwnerChip({
                   <button key={m.user_id} type="button" disabled={busy} onClick={() => void assign(m.user_id)} className={optionClass}>
                     <Avatar member={m} />
                     <span className="min-w-0 flex-1 truncate">
-                      {m.name}
+                      {team.labels[m.user_id] ?? m.name}
                       {m.user_id === team.meId ? ' (you)' : ''}
                     </span>
                     {m.user_id === ownerId ? <span aria-label="current owner">✓</span> : null}
@@ -1311,7 +1325,7 @@ function AttributionText({
   attribution: NonNullable<InboxThreadDetail['attribution']>;
   team: InboxTeam;
 }) {
-  const label = (id: string | null) => (id ? (team.byId[id]?.name ?? 'Former member') : null);
+  const label = (id: string | null) => (id ? (team.labels[id] ?? 'Former member') : null);
   const setter = label(attribution.setter_user_id);
   const closer = label(attribution.closer_user_id);
   if (!setter && !closer) return null;
@@ -1393,7 +1407,7 @@ export default function ConversationsInbox({
         const meId = (me as { id?: string | null } | null)?.id ? String((me as { id: string }).id) : null;
         const byId = Object.fromEntries(members.map((m) => [m.user_id, m]));
         const role = meId ? byId[meId]?.access_role : undefined;
-        setTeam({ members, byId, meId, isAdmin: role === 'admin' || role === 'owner' });
+        setTeam({ members, byId, labels: memberLabels(members), meId, isAdmin: role === 'admin' || role === 'owner' });
       })
       .catch(() => setTeam(EMPTY_TEAM));
   }, []);
@@ -1822,7 +1836,7 @@ export default function ConversationsInbox({
                   .filter((m) => m.user_id !== team.meId)
                   .map((m) => (
                     <option key={m.user_id} value={m.user_id}>
-                      {m.name}
+                      {team.labels[m.user_id] ?? m.name}
                     </option>
                   ))}
               </select>
