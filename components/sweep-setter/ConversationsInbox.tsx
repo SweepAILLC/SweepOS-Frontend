@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiClient } from '@/lib/api';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import {
   INBOX_STAGES,
   type InboxAttachment,
@@ -1069,10 +1070,44 @@ export default function ConversationsInbox({
   useEffect(() => {
     if (window.localStorage.getItem(COPILOT_HIDDEN_KEY) === '1') setCopilotOpen(false);
   }, []);
+  // Wide screens: the copilot is a third column (open by default, choice remembered).
+  // Narrower: it slides over the thread on demand, so nothing stacks below the fold.
+  const wide = useMediaQuery('(min-width: 1280px)');
+  const [overlayOpen, setOverlayOpen] = useState(false);
+  const copilotVisible = wide ? copilotOpen : overlayOpen;
   const toggleCopilot = (open: boolean) => {
+    if (!wide) {
+      setOverlayOpen(open);
+      return;
+    }
     setCopilotOpen(open);
     window.localStorage.setItem(COPILOT_HIDDEN_KEY, open ? '0' : '1');
   };
+
+  // The inbox fills the rest of the screen, so the page itself never scrolls; each column
+  // scrolls on its own. Small screens (stacked layout) keep normal page scrolling.
+  const fits = useMediaQuery('(min-width: 768px)');
+  const gridRef = useRef<HTMLDivElement>(null);
+  const [gridHeight, setGridHeight] = useState<number | null>(null);
+  useEffect(() => {
+    const el = gridRef.current;
+    if (!fits || !el) {
+      setGridHeight(null);
+      return;
+    }
+    const measure = () => {
+      const top = el.getBoundingClientRect().top + window.scrollY;
+      setGridHeight(Math.max(420, Math.floor(window.innerHeight - top - 16)));
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    const ro = typeof ResizeObserver !== 'undefined' && el.parentElement ? new ResizeObserver(measure) : null;
+    if (ro && el.parentElement) ro.observe(el.parentElement);
+    return () => {
+      window.removeEventListener('resize', measure);
+      ro?.disconnect();
+    };
+  }, [fits]);
 
   // Set when someone presses Mark unread on the open thread, so the thread poll does not read it again.
   const keptUnread = useRef(false);
@@ -1225,12 +1260,13 @@ export default function ConversationsInbox({
         </div>
       ) : (
         <div
-          className={`glass-card grid overflow-hidden rounded-xl md:grid-cols-[minmax(260px,340px)_1fr] ${
-            copilotOpen && detail ? 'xl:grid-cols-[minmax(240px,300px)_minmax(0,1fr)_minmax(280px,340px)]' : ''
+          ref={gridRef}
+          className={`glass-card relative grid overflow-hidden rounded-xl md:grid-cols-[minmax(260px,340px)_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)] ${
+            copilotVisible && detail && wide ? 'xl:grid-cols-[minmax(240px,300px)_minmax(0,1fr)_minmax(280px,340px)]' : ''
           }`}
-          style={{ minHeight: 480 }}
+          style={gridHeight ? { height: gridHeight } : { minHeight: 480 }}
         >
-          <div className="max-h-[640px] overflow-y-auto border-b md:border-b-0 md:border-r border-gray-200/60 dark:border-white/5">
+          <div className="max-h-[60vh] min-h-0 overflow-y-auto border-b md:max-h-none md:border-b-0 md:border-r border-gray-200/60 dark:border-white/5">
             <div className="sticky top-0 z-10 flex gap-2 border-b border-gray-200/60 bg-white/95 p-2 backdrop-blur dark:border-white/5 dark:bg-gray-900/95">
               <input
                 type="search"
@@ -1291,7 +1327,7 @@ export default function ConversationsInbox({
               </button>
             ) : null}
           </div>
-          <div className="h-[640px] max-h-[80vh] min-h-[320px]">
+          <div className="h-[70vh] min-h-[320px] md:h-auto md:min-h-0">
             <ThreadView
               detail={detail}
               loading={detailLoading}
@@ -1301,12 +1337,18 @@ export default function ConversationsInbox({
               onSent={onSent}
               onMarkUnread={markUnread}
               copilot={copilot}
-              copilotOpen={copilotOpen}
+              copilotOpen={copilotVisible}
               onOpenCopilot={() => toggleCopilot(true)}
             />
           </div>
-          {copilotOpen && detail ? (
-            <div className="h-[640px] max-h-[80vh] min-h-[320px] border-t border-gray-200/60 md:col-span-2 xl:col-span-1 xl:border-l xl:border-t-0 dark:border-white/5">
+          {copilotVisible && detail ? (
+            <div
+              className={
+                wide
+                  ? 'min-h-0 border-l border-gray-200/60 dark:border-white/5'
+                  : 'absolute inset-y-0 right-0 z-20 w-[340px] max-w-[92%] border-l border-gray-200/60 bg-white shadow-2xl dark:border-white/10 dark:bg-gray-900'
+              }
+            >
               <CopilotPanel state={copilot} onOpenPlaybook={() => setPlaybookOpen(true)} onCollapse={() => toggleCopilot(false)} />
             </div>
           ) : null}

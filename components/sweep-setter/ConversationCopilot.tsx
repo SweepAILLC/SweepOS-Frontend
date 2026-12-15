@@ -113,7 +113,13 @@ export function useThreadCopilot(
       try {
         const next = await apiClient.refreshInstagramCopilot(id, force);
         if (accept(id, next)) {
-          setError(next.error === 'unavailable' ? 'Could not refresh right now. Showing the last read.' : null);
+          setError(
+            next.error === 'limit'
+              ? 'Daily copilot limit reached. Showing the last read.'
+              : next.error === 'unavailable'
+                ? 'Could not refresh right now. Showing the last read.'
+                : null,
+          );
         }
       } catch (e) {
         if (current.current === id) setError(apiError(e, 'Could not refresh right now.'));

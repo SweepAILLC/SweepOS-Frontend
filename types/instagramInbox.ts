@@ -185,7 +185,7 @@ export interface ThreadCopilot {
   /** Fewer than 20 sent DMs: suggestions follow the SOP more than your own voice. */
   learning_voice: boolean;
   /** A refresh could not run; the stored analysis is still returned. */
-  error: 'busy' | 'unavailable' | null;
+  error: 'busy' | 'unavailable' | 'limit' | null;
 }
 
 export interface DmPlaybookObjection {
