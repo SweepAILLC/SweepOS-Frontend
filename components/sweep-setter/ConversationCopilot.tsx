@@ -622,7 +622,7 @@ export function PlaybookDrawer({ open, onClose, onSaved }: { open: boolean; onCl
 
   const dirty = !!form && !!start && JSON.stringify(form) !== JSON.stringify(start);
   return (
-    <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label="Copilot playbook">
+    <div className="fixed inset-0 z-[70] flex justify-end" role="dialog" aria-modal="true" aria-label="Copilot playbook">
       <button type="button" aria-label="Close" className="absolute inset-0 bg-black/30" onClick={onClose} />
       <div className="relative flex h-full w-full max-w-lg flex-col bg-white shadow-xl dark:bg-gray-900">
         <div className="flex items-start justify-between gap-2 border-b border-gray-200/60 px-5 py-4 dark:border-white/5">
