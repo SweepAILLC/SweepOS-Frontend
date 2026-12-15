@@ -1095,9 +1095,13 @@ export default function ConversationsInbox({
       setGridHeight(null);
       return;
     }
+    // Space below the grid (page padding) is read from the layout, so no fixed guess.
     const measure = () => {
-      const top = el.getBoundingClientRect().top + window.scrollY;
-      setGridHeight(Math.max(420, Math.floor(window.innerHeight - top - 16)));
+      const rect = el.getBoundingClientRect();
+      const top = rect.top + window.scrollY;
+      const doc = document.scrollingElement || document.documentElement;
+      const below = Math.max(0, doc.scrollHeight - (top + rect.height));
+      setGridHeight(Math.max(420, Math.floor(window.innerHeight - top - below)));
     };
     measure();
     window.addEventListener('resize', measure);
