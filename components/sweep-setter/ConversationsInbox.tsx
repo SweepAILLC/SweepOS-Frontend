@@ -1095,19 +1095,26 @@ export default function ConversationsInbox({
       setGridHeight(null);
       return;
     }
-    // Space below the grid (page padding) is read from the layout, so no fixed guess.
+    // Fill to the bottom of the screen, then trim whatever still overflows (page padding,
+    // min-height wrappers), so no fixed guess about the layout around the inbox.
+    let frame = 0;
     const measure = () => {
-      const rect = el.getBoundingClientRect();
-      const top = rect.top + window.scrollY;
+      const top = el.getBoundingClientRect().top + window.scrollY;
+      const target = Math.max(420, Math.floor(window.innerHeight - top - 16));
+      el.style.height = `${target}px`;
       const doc = document.scrollingElement || document.documentElement;
-      const below = Math.max(0, doc.scrollHeight - (top + rect.height));
-      setGridHeight(Math.max(420, Math.floor(window.innerHeight - top - below)));
+      const over = doc.scrollHeight - window.innerHeight;
+      const next = over > 0 ? Math.max(420, target - over) : target;
+      el.style.height = `${next}px`;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => setGridHeight(next));
     };
     measure();
     window.addEventListener('resize', measure);
     const ro = typeof ResizeObserver !== 'undefined' && el.parentElement ? new ResizeObserver(measure) : null;
     if (ro && el.parentElement) ro.observe(el.parentElement);
     return () => {
+      cancelAnimationFrame(frame);
       window.removeEventListener('resize', measure);
       ro?.disconnect();
     };
