@@ -33,6 +33,8 @@ export interface InboxThread {
   unread: boolean;
   /** Off for friends and family: no pipeline card, left out of stats and automatic KPIs. */
   is_lead: boolean;
+  /** Every stage of the DM copilot's awareness checklist is met. */
+  pitch_ready?: boolean;
 }
 
 export interface LeadToggleResult {
@@ -130,3 +132,86 @@ export const INSTAGRAM_DM_CONNECT_ERRORS: Record<string, string> = {
   account_connected_to_another_org:
     'That Instagram account is already connected to another Sweep workspace. Disconnect it there first.',
 };
+
+/** DM copilot (served by /instagram-dm/inbox/.../copilot): summary, awareness checklist, reply suggestions. */
+
+export type CopilotStageKey = 'unaware' | 'problem' | 'solution' | 'product';
+
+export interface CopilotItem {
+  /** Stable "stage:index" key, lined up with the playbook's criteria. */
+  key: string;
+  criterion: string;
+  /** The lead's answer when met; what is still missing when not. */
+  text: string;
+  met: boolean;
+  /** The one question that would meet it (empty when met). */
+  ask: string;
+  evidence_message_id: string | null;
+  /** "rep" when someone ticked or unticked it by hand. */
+  source: 'ai' | 'rep';
+}
+
+export interface CopilotStage {
+  key: CopilotStageKey;
+  label: string;
+  met: boolean;
+  items: CopilotItem[];
+}
+
+export type CopilotIntent = 'rapport' | 'goal' | 'pain' | 'tried' | 'position' | 'objection' | 'invite' | 'follow_up';
+
+export interface CopilotSuggestion {
+  id: string;
+  text: string;
+  intent: CopilotIntent;
+  confidence: number;
+}
+
+export interface ThreadCopilot {
+  thread_id: string;
+  summary: string[];
+  stages: CopilotStage[];
+  suggestions: CopilotSuggestion[];
+  pitch_ready: boolean;
+  pitched: boolean;
+  analyzed_at: string | null;
+  /** The thread has messages the analysis has not read yet. */
+  stale: boolean;
+  has_analysis: boolean;
+  has_playbook: boolean;
+  voice_samples: number;
+  /** Fewer than 20 sent DMs: suggestions follow the SOP more than your own voice. */
+  learning_voice: boolean;
+  /** A refresh could not run; the stored analysis is still returned. */
+  error: 'busy' | 'unavailable' | null;
+}
+
+export interface DmPlaybookObjection {
+  objection: string;
+  response: string;
+}
+
+export interface DmPlaybook {
+  stage_criteria: Record<CopilotStageKey, string[]>;
+  process: { phases: string[]; call_invite_rules: string[] };
+  voice: {
+    description?: string;
+    do?: string[];
+    avoid?: string[];
+    examples?: string[];
+    stats?: { sample_count?: number; median_words?: number };
+  };
+  objection_plays: DmPlaybookObjection[];
+  offer: { name?: string; one_liner?: string; call_name?: string };
+  source?: string;
+}
+
+export interface DmPlaybookResponse {
+  playbook: DmPlaybook;
+  overrides: Record<string, unknown>;
+  built: boolean;
+  built_at: string | null;
+  source: string;
+  voice_samples: number;
+  can_edit: boolean;
+}

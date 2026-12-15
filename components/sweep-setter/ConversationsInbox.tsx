@@ -14,6 +14,8 @@ import {
   type ThreadSource,
 } from '@/types/instagramInbox';
 import type { SweepSetterStatus } from '@/types/sweepSetter';
+import { CopilotPanel, PlaybookDrawer, SuggestionChips, useThreadCopilot } from './ConversationCopilot';
+import type { ThreadCopilotState } from './ConversationCopilot';
 
 const PAGE = 50;
 const STATS_DAYS = 30;
@@ -85,6 +87,7 @@ const MAX_TEXT = 1000;
 
 /** Tags every workspace starts with; shown as one-click chips on each thread. */
 const DEFAULT_TAGS = ['Pitched'];
+const COPILOT_HIDDEN_KEY = 'sweep.inbox.copilotHidden';
 
 /** What a message without text shows in the thread list. */
 const MEDIA_LABEL: Record<string, string> = {
@@ -417,6 +420,11 @@ function ThreadRow({ t, active, onOpen }: { t: InboxThread; active: boolean; onO
         {t.stage ? (
           <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${STAGE_CLASS[t.stage]}`}>{STAGE_LABEL[t.stage]}</span>
         ) : null}
+        {t.pitch_ready && !t.tags.some((tag) => tag.toLowerCase() === 'pitched') ? (
+          <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+            Ready to pitch
+          </span>
+        ) : null}
         {t.tags.map((tag) => (
           <span key={tag} className="rounded border border-gray-300/70 px-1.5 py-0.5 text-[10px] text-gray-600 dark:border-white/15 dark:text-gray-300">
             {tag}
@@ -441,10 +449,13 @@ function ThreadTags({
   thread,
   knownTags,
   onChange,
+  pitchReady,
 }: {
   thread: InboxThread;
   knownTags: string[];
   onChange: (patch: Partial<InboxThread>) => void;
+  /** The copilot's awareness checklist is complete: the Pitched tag lights up green. */
+  pitchReady?: boolean;
 }) {
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
@@ -525,17 +536,26 @@ function ThreadTags({
             </button>
           </span>
         ))}
-        {quickTags.map((tag) => (
-          <button
-            key={tag}
-            type="button"
-            disabled={busy}
-            onClick={() => void saveTags([...thread.tags, tag])}
-            className="rounded border border-dashed border-gray-300 px-1.5 py-0.5 text-[11px] text-gray-500 hover:border-violet-400 hover:text-violet-700 disabled:opacity-60 dark:border-white/20 dark:text-gray-400"
-          >
-            + {tag}
-          </button>
-        ))}
+        {quickTags.map((tag) => {
+          const ready = pitchReady && tag === 'Pitched';
+          return (
+            <button
+              key={tag}
+              type="button"
+              disabled={busy}
+              onClick={() => void saveTags([...thread.tags, tag])}
+              title={ready ? 'Every awareness stage is met: ready to pitch' : undefined}
+              className={`rounded border px-1.5 py-0.5 text-[11px] disabled:opacity-60 ${
+                ready
+                  ? 'border-emerald-500 bg-emerald-500/10 font-semibold text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300'
+                  : 'border-dashed border-gray-300 text-gray-500 hover:border-violet-400 hover:text-violet-700 dark:border-white/20 dark:text-gray-400'
+              }`}
+            >
+              + {tag}
+              {ready ? ' · ready to pitch' : ''}
+            </button>
+          );
+        })}
         <input
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
@@ -569,13 +589,29 @@ function Composer({
   thread,
   setterLive,
   onSent,
+  text,
+  setText,
+  copilot,
 }: {
   thread: InboxThread;
   setterLive: boolean;
   onSent: (m: InboxThreadDetail['messages'][number]) => void;
+  text: string;
+  setText: (v: string) => void;
+  copilot: ThreadCopilotState;
 }) {
-  const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const suggestions = copilot.data?.thread_id === thread.id ? copilot.data.suggestions : [];
+  const pick = (value: string) => {
+    setText(value);
+    window.requestAnimationFrame(() => {
+      const el = inputRef.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(value.length, value.length);
+    });
+  };
   const [error, setError] = useState<string | null>(null);
 
   if (thread.reply_window === 'closed') {
@@ -606,11 +642,24 @@ function Composer({
 
   return (
     <div className="border-t border-gray-200/60 dark:border-white/5 p-3 space-y-1.5">
+      <SuggestionChips
+        threadId={thread.id}
+        suggestions={suggestions}
+        loading={copilot.refreshing || copilot.loading}
+        onPick={pick}
+      />
       <div className="flex items-end gap-2">
         <textarea
+          ref={inputRef}
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
+            const n = Number(e.key);
+            if (e.altKey && n >= 1 && n <= suggestions.length) {
+              e.preventDefault();
+              pick(suggestions[n - 1].text);
+              return;
+            }
             if (e.key === 'Enter' && !e.shiftKey) {
               e.preventDefault();
               void send();
@@ -736,6 +785,9 @@ function ThreadView({
   onThreadChange,
   onSent,
   onMarkUnread,
+  copilot,
+  copilotOpen,
+  onOpenCopilot,
 }: {
   detail: InboxThreadDetail | null;
   loading: boolean;
@@ -744,9 +796,18 @@ function ThreadView({
   onThreadChange: (patch: Partial<InboxThread>) => void;
   onSent: (m: InboxThreadDetail['messages'][number]) => void;
   onMarkUnread: () => void;
+  copilot: ThreadCopilotState;
+  copilotOpen: boolean;
+  onOpenCopilot: () => void;
 }) {
   const endRef = useRef<HTMLDivElement | null>(null);
   const count = detail?.messages.length ?? 0;
+  // The reply draft belongs to the thread: switching threads starts a fresh one.
+  const [draft, setDraft] = useState('');
+  const threadId = detail?.thread.id;
+  useEffect(() => {
+    setDraft('');
+  }, [threadId]);
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'end' });
   }, [count, detail?.thread.id]);
@@ -778,6 +839,15 @@ function ThreadView({
                 Mark unread
               </button>
             ) : null}
+            {!copilotOpen ? (
+              <button
+                type="button"
+                onClick={onOpenCopilot}
+                className="rounded-md px-2 py-0.5 text-xs font-medium text-violet-600 hover:bg-violet-500/10 dark:text-violet-300"
+              >
+                Copilot ⟨
+              </button>
+            ) : null}
             <LeadToggle thread={t} onChange={onThreadChange} />
           </div>
         </div>
@@ -786,7 +856,12 @@ function ThreadView({
           {t.source_type === 'ad' && t.ad_id ? ` (ad ${t.ad_id})` : ''}
           {t.message_count ? ` · ${t.message_count} messages` : ''}
         </p>
-        <ThreadTags thread={t} knownTags={knownTags} onChange={onThreadChange} />
+        <ThreadTags
+          thread={t}
+          knownTags={knownTags}
+          onChange={onThreadChange}
+          pitchReady={copilot.data?.thread_id === t.id ? copilot.data.pitch_ready : t.pitch_ready}
+        />
       </div>
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-4">
         {detail.messages.map((m) => (
@@ -818,7 +893,17 @@ function ThreadView({
         ))}
         <div ref={endRef} />
       </div>
-      <Composer thread={t} setterLive={setterLive} onSent={onSent} />
+      <Composer
+        thread={t}
+        setterLive={setterLive}
+        onSent={(m) => {
+          setDraft('');
+          onSent(m);
+        }}
+        text={draft}
+        setText={setDraft}
+        copilot={copilot}
+      />
     </div>
   );
 }
@@ -972,6 +1057,20 @@ export default function ConversationsInbox({
 
   const setterLive = !!setter && (setter.status === 'live' || setter.closeloop_connected);
 
+  // DM copilot: summary + checklist beside the open thread, suggestions above the reply box.
+  const copilot = useThreadCopilot(detail?.thread.id ?? null, detail?.messages.length ?? 0, (id, ready) =>
+    patchThread(id, { pitch_ready: ready }),
+  );
+  const [copilotOpen, setCopilotOpen] = useState(true);
+  const [playbookOpen, setPlaybookOpen] = useState(false);
+  useEffect(() => {
+    if (window.localStorage.getItem(COPILOT_HIDDEN_KEY) === '1') setCopilotOpen(false);
+  }, []);
+  const toggleCopilot = (open: boolean) => {
+    setCopilotOpen(open);
+    window.localStorage.setItem(COPILOT_HIDDEN_KEY, open ? '0' : '1');
+  };
+
   // Set when someone presses Mark unread on the open thread, so the thread poll does not read it again.
   const keptUnread = useRef(false);
 
@@ -1122,7 +1221,12 @@ export default function ConversationsInbox({
           new DMs appear here within seconds.
         </div>
       ) : (
-        <div className="glass-card grid overflow-hidden rounded-xl md:grid-cols-[minmax(260px,340px)_1fr]" style={{ minHeight: 480 }}>
+        <div
+          className={`glass-card grid overflow-hidden rounded-xl md:grid-cols-[minmax(260px,340px)_1fr] ${
+            copilotOpen && detail ? 'xl:grid-cols-[minmax(240px,300px)_minmax(0,1fr)_minmax(280px,340px)]' : ''
+          }`}
+          style={{ minHeight: 480 }}
+        >
           <div className="max-h-[640px] overflow-y-auto border-b md:border-b-0 md:border-r border-gray-200/60 dark:border-white/5">
             <div className="sticky top-0 z-10 flex gap-2 border-b border-gray-200/60 bg-white/95 p-2 backdrop-blur dark:border-white/5 dark:bg-gray-900/95">
               <input
@@ -1193,10 +1297,19 @@ export default function ConversationsInbox({
               onThreadChange={(patch) => detail && patchThread(detail.thread.id, patch)}
               onSent={onSent}
               onMarkUnread={markUnread}
+              copilot={copilot}
+              copilotOpen={copilotOpen}
+              onOpenCopilot={() => toggleCopilot(true)}
             />
           </div>
+          {copilotOpen && detail ? (
+            <div className="h-[640px] max-h-[80vh] min-h-[320px] border-t border-gray-200/60 md:col-span-2 xl:col-span-1 xl:border-l xl:border-t-0 dark:border-white/5">
+              <CopilotPanel state={copilot} onOpenPlaybook={() => setPlaybookOpen(true)} onCollapse={() => toggleCopilot(false)} />
+            </div>
+          ) : null}
         </div>
       )}
+      <PlaybookDrawer open={playbookOpen} onClose={() => setPlaybookOpen(false)} onSaved={() => void copilot.refresh(true)} />
     </div>
   );
 }

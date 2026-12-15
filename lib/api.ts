@@ -2896,6 +2896,55 @@ class ApiClient {
     return response.data as import('@/types/instagramInbox').InboxThreadList;
   }
 
+  /** DM copilot: the stored analysis for a thread, instantly (no model call). */
+  async getInstagramCopilot(threadId: string) {
+    const response = await this.client.get(`/instagram-dm/inbox/threads/${encodeURIComponent(threadId)}/copilot`);
+    return response.data as import('@/types/instagramInbox').ThreadCopilot;
+  }
+
+  /** DM copilot: analyse the thread if it has new messages (or `force`). */
+  async refreshInstagramCopilot(threadId: string, force = false) {
+    const response = await this.client.post(
+      `/instagram-dm/inbox/threads/${encodeURIComponent(threadId)}/copilot/refresh`,
+      null,
+      { params: force ? { force: true } : undefined },
+    );
+    return response.data as import('@/types/instagramInbox').ThreadCopilot;
+  }
+
+  /** DM copilot: tick (true), untick (false) or reset (null) one checklist item. */
+  async setInstagramCopilotItem(threadId: string, key: string, met: boolean | null) {
+    const response = await this.client.put(
+      `/instagram-dm/inbox/threads/${encodeURIComponent(threadId)}/copilot/items/${encodeURIComponent(key)}`,
+      { met },
+    );
+    return response.data as import('@/types/instagramInbox').ThreadCopilot;
+  }
+
+  /** DM copilot: three rewrites of one suggestion. */
+  async getInstagramCopilotVariants(threadId: string, text: string, intent: string) {
+    const response = await this.client.post(
+      `/instagram-dm/inbox/threads/${encodeURIComponent(threadId)}/copilot/suggestions`,
+      { text, intent },
+    );
+    return response.data as { suggestions: import('@/types/instagramInbox').CopilotSuggestion[] };
+  }
+
+  async getDmPlaybook() {
+    const response = await this.client.get('/instagram-dm/inbox/copilot/playbook');
+    return response.data as import('@/types/instagramInbox').DmPlaybookResponse;
+  }
+
+  async updateDmPlaybook(overrides: Record<string, unknown>) {
+    const response = await this.client.put('/instagram-dm/inbox/copilot/playbook', { overrides });
+    return response.data as import('@/types/instagramInbox').DmPlaybookResponse;
+  }
+
+  async rebuildDmPlaybook() {
+    const response = await this.client.post('/instagram-dm/inbox/copilot/playbook/rebuild');
+    return response.data as { queued: boolean };
+  }
+
   async sendInstagramDm(threadId: string, text: string) {
     const response = await this.client.post(`/instagram-dm/inbox/threads/${encodeURIComponent(threadId)}/messages`, { text });
     return response.data as import('@/types/instagramInbox').InboxMessage;
