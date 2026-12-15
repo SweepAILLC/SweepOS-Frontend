@@ -83,6 +83,8 @@ export function useThreadCopilot(
   threadId: string | null,
   messageCount: number,
   onPitchReady?: (threadId: string, ready: boolean) => void,
+  /** Changes when the lead toggle or Closed stage changes, so the panel re-reads its state. */
+  gate = '',
 ): ThreadCopilotState {
   const [data, setData] = useState<ThreadCopilot | null>(null);
   const [loading, setLoading] = useState(false);
@@ -145,12 +147,30 @@ export function useThreadCopilot(
       });
   }, [threadId, accept, refresh]);
 
+  // Lead toggled or moved in/out of Closed on the open thread: re-read the stored state
+  // (no model call), then refresh only if it is behind and no longer paused.
+  const seenGate = useRef<{ id: string | null; gate: string }>({ id: null, gate });
+  useEffect(() => {
+    const prev = seenGate.current;
+    seenGate.current = { id: threadId, gate };
+    if (!threadId || prev.id !== threadId || prev.gate === gate) return;
+    const id = threadId;
+    apiClient
+      .getInstagramCopilot(id)
+      .then((d) => {
+        if (accept(id, d) && d.stale) void refresh();
+      })
+      .catch(() => undefined);
+  }, [threadId, gate, accept, refresh]);
+
   // A new message (sent or received) in the open thread: re-read after a short pause.
+  // Paused threads (not a lead, or closed) spend nothing.
   const seen = useRef<{ id: string | null; count: number }>({ id: null, count: 0 });
   useEffect(() => {
     const prev = seen.current;
     seen.current = { id: threadId, count: messageCount };
     if (!threadId || prev.id !== threadId || messageCount <= prev.count) return;
+    if (latest.current?.thread_id === threadId && latest.current.paused) return;
     const t = window.setTimeout(() => void refresh(), REFRESH_DEBOUNCE_MS);
     return () => window.clearTimeout(t);
   }, [threadId, messageCount, refresh]);
@@ -301,7 +321,7 @@ export function CopilotPanel({
           <button
             type="button"
             onClick={() => void state.refresh(true)}
-            disabled={refreshing || !data}
+            disabled={refreshing || !data || !!data.paused}
             title="Read the conversation again"
             aria-label="Refresh copilot"
             className="rounded-md px-2 py-1 text-xs text-gray-500 hover:bg-gray-500/10 disabled:opacity-40"
@@ -331,6 +351,13 @@ export function CopilotPanel({
       </div>
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
         {error ? <p className="rounded-md bg-amber-500/10 px-2 py-1.5 text-[11px] text-amber-700 dark:text-amber-300">{error}</p> : null}
+        {data?.paused ? (
+          <p className="rounded-md bg-gray-500/10 px-2 py-1.5 text-[11px] text-gray-600 dark:text-gray-300">
+            {data.paused === 'closed'
+              ? 'Copilot is off: this lead is closed. Move it out of Closed to turn it back on.'
+              : 'Copilot is off: not a lead. Turn Lead on to get summaries and replies.'}
+          </p>
+        ) : null}
         {loading || reading ? (
           <>
             <Skeleton lines={4} />
@@ -358,7 +385,7 @@ export function CopilotPanel({
               </p>
             ) : null}
           </>
-        ) : data ? (
+        ) : data && !data.paused ? (
           <p className="text-xs text-gray-500">Nothing to read yet. The copilot starts once there are messages.</p>
         ) : null}
       </div>

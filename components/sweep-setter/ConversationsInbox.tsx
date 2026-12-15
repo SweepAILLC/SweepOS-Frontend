@@ -1058,8 +1058,11 @@ export default function ConversationsInbox({
   const setterLive = !!setter && (setter.status === 'live' || setter.closeloop_connected);
 
   // DM copilot: summary + checklist beside the open thread, suggestions above the reply box.
-  const copilot = useThreadCopilot(detail?.thread.id ?? null, detail?.messages.length ?? 0, (id, ready) =>
-    patchThread(id, { pitch_ready: ready }),
+  const copilot = useThreadCopilot(
+    detail?.thread.id ?? null,
+    detail?.messages.length ?? 0,
+    (id, ready) => patchThread(id, { pitch_ready: ready }),
+    detail ? `${detail.thread.is_lead}:${detail.thread.stage === 'closed'}` : '',
   );
   const [copilotOpen, setCopilotOpen] = useState(true);
   const [playbookOpen, setPlaybookOpen] = useState(false);
