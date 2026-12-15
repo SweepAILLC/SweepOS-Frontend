@@ -32,12 +32,24 @@ export interface IntangibleGoal {
 
 export interface RoadmapMonth {
   month_index: number;
+  /**
+   * Months follow the calendar. A program that starts mid-month opens with a partial
+   * `lead_in` month and closes with a partial `tail`; `full` months are numbered from 1.
+   */
+  kind?: 'lead_in' | 'full' | 'tail';
+  /** Full months: 1, 2, 3...; partial months: null. */
+  number?: number | null;
+  /** "Month 2", or the dates of a partial month ("Mar 15–31"). */
+  label?: string;
   start: string;
   end: string;
   state: 'completed' | 'current' | 'upcoming';
   phase_name: string;
   focus: string;
+  /** The monthly goal set for this month (a monthly rate). */
   revenue_goal_cents: number;
+  /** What this month needs: the monthly goal, or a partial month's days' share of it. */
+  period_goal_cents?: number;
   /** Cash collected in the month so far; null before it starts. */
   cash_collected_cents?: number | null;
   rate_overrides: Partial<Record<RateKey, number>>;
@@ -432,4 +444,22 @@ export function placeholderRoadmapView(months = 6, now = new Date()): RoadmapVie
     },
     kpi_trend: [],
   };
+}
+
+/** A month's name: "Month 2", or a partial month's dates ("Mar 15–31"). */
+export function monthLabel(m: Pick<RoadmapMonth, 'label' | 'month_index'>): string {
+  return m.label || `Month ${m.month_index}`;
+}
+
+/** What a month needs: a partial month carries its days' share of the monthly goal. */
+export function monthPeriodGoal(m: Pick<RoadmapMonth, 'period_goal_cents' | 'revenue_goal_cents'>): number {
+  return m.period_goal_cents ?? m.revenue_goal_cents;
+}
+
+/** Short mark for a month's timeline node: its number, or a partial month's month name. */
+export function monthMark(m: Pick<RoadmapMonth, 'number' | 'month_index' | 'kind' | 'start'>): string {
+  if (m.kind && m.kind !== 'full') {
+    return new Date(`${m.start}T00:00:00Z`).toLocaleString('en-US', { month: 'short', timeZone: 'UTC' });
+  }
+  return String(m.number ?? m.month_index);
 }

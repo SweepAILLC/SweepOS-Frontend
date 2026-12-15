@@ -15,6 +15,9 @@ import {
   getRoadmap,
   hasRoadmap,
   money,
+  monthLabel,
+  monthMark,
+  monthPeriodGoal,
   num,
   placeholderRoadmapView,
   setGoalDone,
@@ -352,6 +355,8 @@ export default function ClientRoadmapView({
   const contentMetrics = [metric('Posts', 'posts', 'content'), metric('Views', 'views', 'content')];
   const cm = header.content_model;
   const monthWeeks = view.weeks.filter((w) => w.month_index === wk.month_index);
+  const weekMonth = months.find((m) => m.month_index === wk.month_index);
+  const weekMonthLabel = weekMonth ? monthLabel(weekMonth) : `Month ${wk.month_index}`;
   const weekIn = slide ? `roadmap-week-in-${slide}` : '';
   const weekDrafts = wk.tasks.filter((t) => t.pending_approval).length;
   /** A different week was picked and is still loading: dim the panel so the click registers at once. */
@@ -417,7 +422,7 @@ export default function ClientRoadmapView({
 
   const TABS: Array<{ id: WeekTab; label: string }> = [
     { id: 'week', label: 'This week' },
-    { id: 'month', label: `Month ${month.month_index} goals` },
+    { id: 'month', label: `${monthLabel(month)} goals` },
     { id: 'notes', label: 'Notes' },
   ];
 
@@ -531,7 +536,8 @@ export default function ClientRoadmapView({
               const fill = m.state === 'completed' ? 100 : m.state === 'current' ? Math.min(100, Math.max(0, ((isoDays(m.start, view.today) + 1) / span) * 100)) : 0;
               const goalsDone = m.intangible_goals.filter((g) => g.done).length;
               const collected = m.state === 'completed' ? m.cash_collected_cents : null;
-              const hit = collected != null && m.revenue_goal_cents > 0 && collected >= m.revenue_goal_cents;
+              const goalCents = monthPeriodGoal(m);
+              const hit = collected != null && goalCents > 0 && collected >= goalCents;
               const node =
                 m.state === 'completed'
                   ? 'bg-emerald-500 border-emerald-500 text-white'
@@ -547,10 +553,10 @@ export default function ClientRoadmapView({
                       {/* Coach: click the title to rename the month; clear it to go back to "Month N". */}
                       <Inline
                         value={m.phase_name}
-                        display={m.phase_name || `Month ${m.month_index}`}
+                        display={m.phase_name || monthLabel(m)}
                         editable={editLive}
                         maxLength={120}
-                        placeholder={`Month ${m.month_index}`}
+                        placeholder={monthLabel(m)}
                         className="max-w-full truncate"
                         onSave={(v) => run(() => updateMonth(orgId!, m.month_index, { phase_name: v }))}
                       />
@@ -583,7 +589,7 @@ export default function ClientRoadmapView({
                             onClick={() => goWeek(i)}
                             disabled={!real}
                             title={`Week ${w.week_in_month} · ${shortDate(w.week_start)}${w.tasks_total ? ` · ${w.tasks_done}/${w.tasks_total} tasks` : ''}${w.drafts ? ` · ${w.drafts} call drafts to approve` : ''}`}
-                            aria-label={`Open week ${w.week_in_month} of month ${m.month_index}, starting ${shortDate(w.week_start)}`}
+                            aria-label={`Open week ${w.week_in_month} of ${monthLabel(m)}, starting ${shortDate(w.week_start)}`}
                             aria-current={viewing ? 'step' : undefined}
                             className={`absolute -translate-x-1/2 rounded-full border-2 transition-all duration-300 ${tick} ${viewing ? 'w-3.5 h-3.5 ring-2 ring-violet-500/40' : `w-2.5 h-2.5 hover:scale-125 ${w.drafts ? 'ring-2 ring-amber-400' : ''}`}`}
                             style={{ left: `${((mWeeks.findIndex((x) => x.i === i) + 1) / (mWeeks.length + 1)) * 100}%` }}
@@ -594,21 +600,21 @@ export default function ClientRoadmapView({
                     <button
                       type="button"
                       onClick={() => pickMonth(m.month_index)}
-                      aria-label={`Open month ${m.month_index}${m.state === 'completed' ? ', completed' : m.state === 'current' ? ', in progress' : ''}`}
+                      aria-label={`Open ${monthLabel(m)}${m.state === 'completed' ? ', completed' : m.state === 'current' ? ', in progress' : ''}`}
                       aria-pressed={sel}
                       className={`relative z-10 w-6 h-6 hover:scale-110 transition-transform flex-shrink-0 rounded-full border-2 flex items-center justify-center text-[10px] font-bold ${node} ${sel ? 'ring-4 ring-violet-500/20' : ''}`}
                     >
-                      {m.month_index}
+                      {monthMark(m)}
                     </button>
                   </div>
                   <div className="px-1 pt-0.5 text-right">
-                    <span className="block text-[11px] font-semibold text-violet-700 dark:text-violet-300" title={`Month ${m.month_index} goal`}>
-                      {m.revenue_goal_cents ? `${money(m.revenue_goal_cents, { compact: true })} goal` : '—'}
+                    <span className="block text-[11px] font-semibold text-violet-700 dark:text-violet-300" title={m.kind && m.kind !== 'full' ? `${monthLabel(m)}: ${money(m.revenue_goal_cents, { compact: true })}/mo goal for ${isoDays(m.start, m.end) + 1} days` : `${monthLabel(m)} goal`}>
+                      {goalCents ? `${money(goalCents, { compact: true })} goal` : '—'}
                     </span>
                     {collected != null ? (
                       <span
                         className={`block text-[10px] font-semibold ${hit ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'}`}
-                        title={`Cash collected in month ${m.month_index}`}
+                        title={`Cash collected in ${monthLabel(m)}`}
                       >
                         {money(collected, { compact: true })} collected
                       </span>
@@ -634,7 +640,7 @@ export default function ClientRoadmapView({
               <button type="button" onClick={() => goWeek(weekIdx - 1)} disabled={!real || weekIdx <= 0} className="w-7 h-7 rounded-md text-gray-500 hover:bg-violet-500/10 hover:text-violet-700 dark:hover:text-violet-300 disabled:opacity-30 disabled:hover:bg-transparent" aria-label="Previous week">‹</button>
               <div key={`title-${wk.week_start}`} className={`min-w-0 ${weekIn}`} aria-live="polite">
                 <h3 className="text-base font-bold text-gray-900 dark:text-gray-100 whitespace-nowrap">
-                  {month.month_index === wk.month_index && month.phase_name ? `${month.phase_name} · ` : `Month ${wk.month_index} · `}Week {wk.week_in_month}
+                  {month.month_index === wk.month_index && month.phase_name ? `${month.phase_name} · ` : `${weekMonthLabel} · `}Week {wk.week_in_month}
                   <span className="font-normal text-gray-400"> of {monthWeeks.length}</span>
                 </h3>
                 <span className="block text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">{shortDate(wk.week_start)} – {shortDate(wk.week_end)}</span>
@@ -706,7 +712,7 @@ export default function ClientRoadmapView({
                       />
                     </p>
                   </div>
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">Month {wk.month_index} so far</p>
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">{weekMonthLabel} so far</p>
                   <ul className="space-y-2 -mt-1">
                     {[...metrics, ...contentMetrics].map((m) => {
                       const fmt = (v: number) => (m.money ? money(v) : m.key === 'views' ? compactCount(v) : num(v, 0));
@@ -778,10 +784,10 @@ export default function ClientRoadmapView({
               <div className="space-y-3">
                 <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
                   <p className="text-base font-bold text-gray-900 dark:text-gray-100">
-                    <Inline value={month.phase_name} display={month.phase_name || (editLive ? '' : `Month ${month.month_index}`)} editable={editLive} maxLength={120} placeholder="Name this phase" onSave={(v) => saveMonth({ phase_name: v })} />
+                    <Inline value={month.phase_name} display={month.phase_name || (editLive ? '' : monthLabel(month))} editable={editLive} maxLength={120} placeholder="Name this phase" onSave={(v) => saveMonth({ phase_name: v })} />
                   </p>
                   <p className="text-sm font-semibold text-violet-700 dark:text-violet-300" title={editLive ? 'Set by the monthly goal at the top' : undefined}>
-                    {month.revenue_goal_cents ? `${money(month.revenue_goal_cents)} goal` : '—'}
+                    {monthPeriodGoal(month) ? `${money(monthPeriodGoal(month))} goal` : '—'}
                     {month.state === 'completed' && month.cash_collected_cents != null ? (
                       <span className="ml-2 font-normal text-gray-500">· {money(month.cash_collected_cents)} collected</span>
                     ) : null}
