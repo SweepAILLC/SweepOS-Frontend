@@ -603,7 +603,10 @@ function Composer({
 }) {
   const [sending, setSending] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
-  const suggestions = copilot.data?.thread_id === thread.id ? copilot.data.suggestions : [];
+  // After 24 hours a reply goes out with Meta's HUMAN_AGENT tag, which is only for messages a
+  // person writes: AI suggestions are offered only inside the 24-hour window.
+  const suggestOk = thread.reply_window === 'open';
+  const suggestions = suggestOk && copilot.data?.thread_id === thread.id ? copilot.data.suggestions : [];
   const pick = (value: string) => {
     setText(value);
     window.requestAnimationFrame(() => {
@@ -646,7 +649,7 @@ function Composer({
       <SuggestionChips
         threadId={thread.id}
         suggestions={suggestions}
-        loading={copilot.refreshing || copilot.loading}
+        loading={suggestOk && (copilot.refreshing || copilot.loading)}
         onPick={pick}
       />
       <div className="flex items-end gap-2">
