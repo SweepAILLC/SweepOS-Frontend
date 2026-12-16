@@ -106,6 +106,7 @@ const MEDIA_LABEL: Record<string, string> = {
   like_heart: '❤️',
   fallback: 'Link',
   unavailable: 'Attachment',
+  unsupported: 'Message only visible on Instagram',
   media: 'Attachment',
 };
 
@@ -889,7 +890,11 @@ function ThreadView({
               {m.text ? (
                 <p className={`whitespace-pre-wrap break-words ${m.attachments.length ? 'mt-1.5' : ''}`}>{m.text}</p>
               ) : !m.attachments.length ? (
-                <em className="text-xs opacity-70">{(m.message_type && MEDIA_LABEL[m.message_type]) || 'Attachment'}{m.message_type === 'unavailable' ? ' (not available from Instagram)' : ''}</em>
+                <em className="text-xs opacity-70">
+                  {m.message_type === 'unsupported'
+                    ? "Instagram doesn't share this type of message with apps. Open the chat in Instagram to see it."
+                    : `${(m.message_type && MEDIA_LABEL[m.message_type]) || 'Attachment'}${m.message_type === 'unavailable' ? ' (not available from Instagram)' : ''}`}
+                </em>
               ) : null}
               <p className={`mt-1 text-[10px] ${m.direction === 'outbound' ? 'text-violet-100' : 'text-gray-500'}`}>{fmtTime(m.sent_at)}</p>
             </div>
