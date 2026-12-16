@@ -50,21 +50,22 @@ function ThemeRow({ t, max }: { t: OrgSalesContentTheme; max: number }) {
 }
 
 /**
- * Objection themes that recur across several clients' calls, org-wide. Moved here from the
- * Intelligence tab. Not tied to the dashboard's date range or closer filter.
+ * Questions that several different clients asked on their calls, org-wide (question themes
+ * mined from client calls). Not objections: a question is a point of confusion, not a reason
+ * someone didn't buy. Not tied to the dashboard's date range.
  */
-export default function RecurringObjectionThemes() {
+export default function CommonClientQuestions() {
   const [themes, setThemes] = useState<OrgSalesContentTheme[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     apiClient
-      .getOrgSalesContentThemes({ detail: true })
+      .getOrgSalesContentThemes({ detail: true, kind: 'question' })
       .then((res) => {
         if (cancelled) return;
         const rows = Array.isArray(res?.themes) ? res.themes : [];
-        setThemes(rows.filter((t) => t.kind !== 'question'));
+        setThemes(rows.filter((t) => t.kind === 'question'));
       })
       .catch((err: unknown) => {
         if (!cancelled) setError(formatApiError(err));
@@ -79,10 +80,10 @@ export default function RecurringObjectionThemes() {
   return (
     <section className={card}>
       <div className="mb-3">
-        <h3 className="text-base font-semibold text-gray-900 dark:text-gray-100">Recurring objections across clients</h3>
+        <h3 className="text-base font-semibold text-gray-900 dark:text-gray-100">Common questions from clients</h3>
         <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-          Concerns raised by several different clients on their calls in the last 120 days, whatever range is picked
-          above. Click one for their words.
+          Questions several different clients asked on their calls in the last 120 days, whatever range is picked
+          above. Answer them before they&apos;re asked: in onboarding, content and FAQs. Click one for their words.
         </p>
       </div>
       {error ? (
@@ -91,7 +92,7 @@ export default function RecurringObjectionThemes() {
         <p className="text-sm text-gray-500">Loading…</p>
       ) : themes.length === 0 ? (
         <p className="text-sm text-gray-500">
-          None yet. A theme shows here once three or more clients have raised it.
+          None yet. A question shows here once three or more clients have asked it on their calls.
         </p>
       ) : (
         <ul className="divide-y divide-gray-100 dark:divide-gray-800">

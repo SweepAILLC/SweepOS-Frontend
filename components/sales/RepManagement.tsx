@@ -1,0 +1,363 @@
+'use client';
+
+import Link from 'next/link';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  apiClient,
+  type SalesDashboardRep,
+  type SalesRepProfile,
+  type SalesRepProfilesResponse,
+} from '@/lib/api';
+import { formatApiError } from '@/lib/apiError';
+import { useDateRange } from '@/contexts/DateRangeContext';
+import { money, pct, PaymentLines, RateEditor, Tile } from '@/components/sales/RepCommission';
+
+const card = 'rounded-xl border border-gray-200 dark:border-gray-700/70 bg-white/80 dark:bg-gray-900/40 p-4';
+const label = 'text-xs font-medium text-gray-500 dark:text-gray-400';
+
+function callHref(callId: string) {
+  return `/?tab=call_library&sub=library&call=${encodeURIComponent(callId)}`;
+}
+
+function fmtDate(iso: string | null) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+function Score({ v }: { v: number | null | undefined }) {
+  if (v == null) return <span className="text-gray-400">—</span>;
+  const n = Math.round(v);
+  const tone =
+    n >= 75
+      ? 'text-emerald-600 dark:text-emerald-400'
+      : n >= 50
+        ? 'text-amber-600 dark:text-amber-400'
+        : 'text-rose-600 dark:text-rose-400';
+  return <span className={`tabular-nums font-semibold ${tone}`}>{n}</span>;
+}
+
+function RoleChip({ role }: { role: 'closer' | 'setter' }) {
+  const tone =
+    role === 'closer'
+      ? 'bg-violet-500/10 text-violet-700 dark:text-violet-300'
+      : 'bg-sky-500/10 text-sky-700 dark:text-sky-300';
+  return (
+    <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${tone}`}>
+      {role}
+    </span>
+  );
+}
+
+/** A closer's scorecard: results, stage scores, weak spots and recent calls in the range. */
+function Scorecard({ s }: { s: SalesDashboardRep }) {
+  return (
+    <div className="space-y-3">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div>
+          <p className={label}>Sales calls</p>
+          <p className="text-lg font-bold tabular-nums text-gray-900 dark:text-gray-100">{s.sales_calls}</p>
+        </div>
+        <div>
+          <p className={label}>Close rate</p>
+          <p className="text-lg font-bold tabular-nums text-gray-900 dark:text-gray-100">
+            {s.close_rate == null ? '—' : `${Math.round(s.close_rate * 100)}%`}
+            <span className="ml-1 text-xs font-normal text-gray-500">({s.closed} closed)</span>
+          </p>
+        </div>
+        <div>
+          <p className={label}>Avg call score</p>
+          <p className="text-lg">
+            <Score v={s.avg_call_score} />
+          </p>
+        </div>
+        <div>
+          <p className={label}>Issues per call</p>
+          <p className="text-lg font-bold tabular-nums text-gray-900 dark:text-gray-100">{s.issues_per_call ?? '—'}</p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-3 gap-3 rounded-lg bg-gray-50 dark:bg-gray-800/50 px-3 py-2.5 text-sm">
+        {(
+          [
+            ['Discovery', s.stage_scores.discovery],
+            ['Pitch', s.stage_scores.pitch],
+            ['Objections', s.stage_scores.objections],
+          ] as const
+        ).map(([name, v]) => (
+          <div key={name}>
+            <p className={label}>{name}</p>
+            <Score v={v} />
+          </div>
+        ))}
+      </div>
+
+      <ul className="space-y-1 text-sm text-gray-700 dark:text-gray-300">
+        {s.weakest_stage ? (
+          <li>
+            Weakest stage: <span className="font-medium">{s.weakest_stage}</span>
+            {s.top_hang_up ? <> · lost calls stall at {s.top_hang_up.toLowerCase()}</> : null}
+          </li>
+        ) : null}
+        {s.top_weakness ? (
+          <li>
+            Top weakness: <span className="font-medium">{s.top_weakness.label}</span> ({s.top_weakness.count})
+          </li>
+        ) : null}
+        {s.top_objection ? (
+          <li>
+            Top objection on lost calls: <span className="font-medium">{s.top_objection.label}</span> (
+            {s.top_objection.count})
+          </li>
+        ) : null}
+      </ul>
+
+      {s.recent_calls.length ? (
+        <div>
+          <p className={`${label} mb-1`}>Recent calls</p>
+          <ul className="divide-y divide-gray-100 dark:divide-gray-800">
+            {s.recent_calls.map((c) => (
+              <li key={c.call_id} className="flex items-center justify-between gap-3 py-1.5 text-sm">
+                <Link
+                  href={callHref(c.call_id)}
+                  className="min-w-0 truncate text-violet-700 dark:text-violet-300 hover:underline"
+                >
+                  {c.call_title || 'Untitled call'}
+                </Link>
+                <span className="flex shrink-0 items-center gap-3 text-xs text-gray-500 dark:text-gray-400">
+                  <span>{fmtDate(c.meeting_at)}</span>
+                  <span className={c.deal_closed ? 'text-emerald-600 dark:text-emerald-400' : ''}>
+                    {c.deal_closed ? 'Closed' : 'Not closed'}
+                  </span>
+                  <Score v={c.call_score} />
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function Profile({
+  p,
+  admin,
+  today,
+  start,
+  end,
+  onSaved,
+}: {
+  p: SalesRepProfile;
+  admin: boolean;
+  today: string;
+  start?: string;
+  end: string;
+  onSaved: () => void;
+}) {
+  const c = p.commission;
+  const [editing, setEditing] = useState(false);
+  const [showPayments, setShowPayments] = useState(false);
+  const [version, setVersion] = useState(0);
+  const noRate = c.closer_pct == null && c.setter_pct == null;
+
+  return (
+    <section className={card} aria-label={p.name}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-base font-semibold text-gray-900 dark:text-gray-100">{p.name}</h3>
+            {p.roles.map((r) => (
+              <RoleChip key={r} role={r} />
+            ))}
+          </div>
+          {p.email ? <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{p.email}</p> : null}
+        </div>
+        <div className="text-right">
+          <p className={label}>Payout</p>
+          <p className="text-xl font-bold tabular-nums text-gray-900 dark:text-gray-100">
+            {money(c.payout_cents, true)}
+          </p>
+          {c.rate_changed_in_range ? (
+            <p
+              className="text-[11px] text-amber-600 dark:text-amber-400"
+              title="This rep's rate changed during the range; each payment uses the rate in force on its day."
+            >
+              rate changed in range
+            </p>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <div className="space-y-3">
+          <h4 className="text-sm font-semibold text-gray-900 dark:text-gray-100">Cash attributed</h4>
+          <div className="grid grid-cols-2 gap-3">
+            <Tile
+              label="As closer"
+              value={money(c.closer_cash_cents)}
+              sub={`${c.closer_clients} client${c.closer_clients === 1 ? '' : 's'} · ${pct(c.closer_pct)}`}
+            />
+            <Tile
+              label="As setter"
+              value={money(c.setter_cash_cents)}
+              sub={`${c.setter_clients} client${c.setter_clients === 1 ? '' : 's'} · ${pct(c.setter_pct)}`}
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-3 text-sm">
+            <button
+              type="button"
+              onClick={() => setShowPayments((v) => !v)}
+              aria-expanded={showPayments}
+              className="font-medium text-violet-700 dark:text-violet-300 hover:underline"
+            >
+              {showPayments ? 'Hide payments' : 'Show payments'}
+            </button>
+            {admin && !editing ? (
+              <button
+                type="button"
+                onClick={() => setEditing(true)}
+                className="rounded-lg border border-gray-200 dark:border-gray-700 px-2.5 py-1 text-xs font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800"
+              >
+                {noRate ? 'Set rates' : 'Edit rates'}
+              </button>
+            ) : null}
+          </div>
+          {editing ? (
+            <RateEditor
+              rep={c}
+              today={today}
+              onCancel={() => setEditing(false)}
+              onSaved={() => {
+                setEditing(false);
+                setVersion((v) => v + 1);
+                onSaved();
+              }}
+            />
+          ) : null}
+          {showPayments ? <PaymentLines repId={p.rep_user_id} start={start} end={end} version={version} /> : null}
+        </div>
+
+        <div className="space-y-3 lg:border-l lg:border-gray-100 lg:dark:border-gray-800 lg:pl-4">
+          <h4 className="text-sm font-semibold text-gray-900 dark:text-gray-100">Closer scorecard</h4>
+          {p.scorecard ? (
+            <Scorecard s={p.scorecard} />
+          ) : (
+            <p className="text-sm text-gray-500 dark:text-gray-400">
+              {p.roles.includes('closer')
+                ? 'No analyzed sales calls in this date range.'
+                : 'Not a closer in this date range. A scorecard shows once they take analyzed sales calls.'}
+            </p>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/**
+ * Rep Management: one profile per sales rep with the cash attributed to them, their commission
+ * and, for closers, their scorecard. Admins see every rep and edit rates; members see themselves.
+ */
+export default function RepManagement() {
+  const { params, today } = useDateRange();
+  const { start, end } = params;
+  const [data, setData] = useState<SalesRepProfilesResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      setData(await apiClient.getSalesRepProfiles({ start, end }));
+    } catch (e) {
+      setError(formatApiError(e));
+    } finally {
+      setLoading(false);
+    }
+  }, [start, end]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const admin = !!data?.can_edit;
+  const t = data?.totals;
+
+  return (
+    <div className="space-y-4">
+      {error ? (
+        <div className="rounded-xl border border-rose-500/30 bg-rose-500/5 px-4 py-3 text-sm text-rose-700 dark:text-rose-300">
+          {error}
+        </div>
+      ) : null}
+
+      {loading && !data ? (
+        <div className="space-y-3 animate-pulse">
+          <div className="h-20 rounded-xl bg-gray-200 dark:bg-gray-800" />
+          <div className="h-56 rounded-xl bg-gray-200 dark:bg-gray-800" />
+        </div>
+      ) : null}
+
+      {data && t ? (
+        <div className={`space-y-4 ${loading ? 'opacity-60 transition-opacity' : ''}`}>
+          {admin ? (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <Tile label="Attributed cash" value={money(t.attributed_cash_cents)} sub="Each payment counted once" />
+              <Tile label="Commission payout" value={money(t.payout_cents, true)} sub="At each rep's rates" />
+              <Tile
+                label="Unattributed cash"
+                value={money(t.unattributed_cash_cents)}
+                sub="From clients with no logged close yet"
+              />
+            </div>
+          ) : null}
+
+          {data.profiles.length === 0 ? (
+            <div className={`${card} text-sm text-gray-600 dark:text-gray-400`}>
+              No sales reps yet. A rep shows here once they set or close a deal, take an analyzed sales call, or get a
+              commission rate.
+            </div>
+          ) : (
+            data.profiles.map((p) => (
+              <Profile
+                key={p.rep_user_id}
+                p={p}
+                admin={admin}
+                today={today}
+                start={start}
+                end={end}
+                onSaved={() => void load()}
+              />
+            ))
+          )}
+
+          {admin && data.unmatched_closers.length ? (
+            <section className={card}>
+              <h3 className="text-base font-semibold text-gray-900 dark:text-gray-100">Closers not on your team</h3>
+              <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5 mb-3">
+                Names from call audits that don&apos;t match a team member. Invite them, or connect their Fathom so their
+                calls link to them.
+              </p>
+              <ul className="divide-y divide-gray-100 dark:divide-gray-800">
+                {data.unmatched_closers.map((s) => (
+                  <li key={s.name} className="flex items-center justify-between gap-3 py-2 text-sm">
+                    <span className="font-medium text-gray-900 dark:text-gray-100">{s.name}</span>
+                    <span className="flex items-center gap-3 text-xs text-gray-500 dark:text-gray-400">
+                      <span>
+                        {s.sales_calls} call{s.sales_calls === 1 ? '' : 's'}
+                      </span>
+                      <span>{s.close_rate == null ? '—' : `${Math.round(s.close_rate * 100)}% close`}</span>
+                      <Score v={s.avg_call_score} />
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}

@@ -944,10 +944,10 @@ export interface SalesDashboardObjection {
   key: string;
   label: string;
   count: number;
-  handled_well: number;
-  on_closed_calls: number;
+  /** Calls (that didn't close) this objection came up on. */
+  call_count: number;
   classification: { fear: number; logistics: number; mixed: number };
-  examples: (SalesDashboardCallRef & { quote: string | null; summary: string; handled_well: boolean })[];
+  examples: (SalesDashboardCallRef & { quote: string | null; summary: string })[];
 }
 
 export interface SalesDashboardWeakness {
@@ -968,6 +968,8 @@ export type SalesDashboardStage = 'discovery' | 'pitch' | 'objections';
 /** One closer's scorecard on the Sales Dashboard (`reps[]`). */
 export interface SalesDashboardRep {
   name: string;
+  /** The closer's user id when their calls are linked to them. */
+  rep_user_id: string | null;
   /** Calls whose audit named no closer. */
   unassigned: boolean;
   sales_calls: number;
@@ -977,8 +979,8 @@ export interface SalesDashboardRep {
   stage_scores: Record<SalesDashboardStage, number | null>;
   weakest_stage: string | null;
   top_hang_up: string | null;
+  /** Objections on this closer's calls that didn't close. */
   objections_raised: number;
-  objections_handled_well: number;
   total_issues: number;
   issues_per_call: number | null;
   top_weakness: { label: string; count: number } | null;
@@ -986,7 +988,6 @@ export interface SalesDashboardRep {
   recent_calls: (SalesDashboardCallRef & { deal_closed: boolean; call_score: number | null })[];
 }
 
-/** GET /call-library/sales-dashboard — roll-up of completed sales-call audits. */
 export interface SalesCommissionRep {
   rep_user_id: string;
   rep_name: string;
@@ -1051,6 +1052,29 @@ export interface SalesCommissionRateHistory {
   history: { effective_from: string | null; setter_pct: number; closer_pct: number }[];
 }
 
+/** One rep on the Rep Management tab (GET /sales-commissions/profiles). */
+export interface SalesRepProfile {
+  rep_user_id: string;
+  name: string;
+  email: string | null;
+  roles: ('closer' | 'setter')[];
+  commission: SalesCommissionRep;
+  /** Present when the rep closed analyzed sales calls in the range. */
+  scorecard: SalesDashboardRep | null;
+}
+
+export interface SalesRepProfilesResponse {
+  range_start: string | null;
+  range_end: string;
+  currency: string;
+  can_edit: boolean;
+  totals: SalesCommissionsResponse['totals'];
+  profiles: SalesRepProfile[];
+  /** Admins only: closers named on calls who couldn't be tied to an org member. */
+  unmatched_closers: SalesDashboardRep[];
+}
+
+/** GET /call-library/sales-dashboard — roll-up of completed sales-call audits. */
 export interface SalesDashboardResponse {
   window_days: number | null;
   salesperson: string | null;
@@ -1063,9 +1087,8 @@ export interface SalesDashboardResponse {
     not_closed: number;
     close_rate: number | null;
     avg_call_score: number | null;
+    /** Objections raised on calls that didn't close. */
     objections_raised: number;
-    objections_handled_well: number;
-    objections_unhandled: number;
     weaknesses_flagged: number;
     total_issues: number;
   };
@@ -2205,9 +2228,14 @@ class ApiClient {
     await this.client.delete(`/intelligence/documents/${encodeURIComponent(id)}`);
   }
 
-  async getOrgSalesContentThemes(opts: { detail?: boolean } = {}): Promise<{ themes: OrgSalesContentTheme[] }> {
+  async getOrgSalesContentThemes(
+    opts: { detail?: boolean; kind?: 'objection' | 'question' | 'other' } = {}
+  ): Promise<{ themes: OrgSalesContentTheme[] }> {
+    const params: Record<string, string | boolean> = {};
+    if (opts.detail) params.detail = true;
+    if (opts.kind) params.kind = opts.kind;
     const response = await this.client.get('/auth/me/sales-content-themes', {
-      params: opts.detail ? { detail: true } : undefined,
+      params: Object.keys(params).length ? params : undefined,
     });
     return response.data;
   }
@@ -4617,6 +4645,11 @@ class ApiClient {
   async getSalesCommissions(params: { start?: string; end?: string }): Promise<SalesCommissionsResponse> {
     const response = await this.client.get('/sales-commissions', { params, timeout: 25000 });
     return response.data as SalesCommissionsResponse;
+  }
+
+  async getSalesRepProfiles(params: { start?: string; end?: string }): Promise<SalesRepProfilesResponse> {
+    const response = await this.client.get('/sales-commissions/profiles', { params, timeout: 30000 });
+    return response.data as SalesRepProfilesResponse;
   }
 
   async getSalesCommissionLines(params: {
