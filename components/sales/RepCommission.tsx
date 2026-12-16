@@ -2,9 +2,10 @@
 
 /** Shared pieces of the Rep Management tab: money formatting, the rate editor and a rep's payment list. */
 
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { apiClient, type SalesCommissionLinesResponse, type SalesCommissionRep } from '@/lib/api';
 import { formatApiError } from '@/lib/apiError';
+import CreditFix from '@/components/sales/CreditFix';
 
 const input =
   'w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-2.5 py-1.5 text-sm text-gray-900 dark:text-gray-100';
@@ -155,9 +156,26 @@ export function RateEditor({
   );
 }
 
-export function PaymentLines({ repId, start, end, version }: { repId: string; start?: string; end: string; version: number }) {
+export function PaymentLines({
+  repId,
+  start,
+  end,
+  version,
+  admin = false,
+  onCreditChanged,
+}: {
+  repId: string;
+  start?: string;
+  end: string;
+  version: number;
+  /** Admins get a "Fix credit" control on each deal. */
+  admin?: boolean;
+  onCreditChanged?: () => void;
+}) {
   const [data, setData] = useState<SalesCommissionLinesResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The deal being fixed: client + close day.
+  const [fixing, setFixing] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -191,11 +209,19 @@ export function PaymentLines({ repId, start, end, version }: { repId: string; st
             <th className="py-1 pr-3 text-right font-medium">Cash</th>
             <th className="py-1 pr-3 text-right font-medium">Rate</th>
             <th className="py-1 text-right font-medium">Earned</th>
+            {admin ? (
+              <th className="py-1 pl-3 font-medium">
+                <span className="sr-only">Credit</span>
+              </th>
+            ) : null}
           </tr>
         </thead>
         <tbody className="text-gray-700 dark:text-gray-300">
-          {data.lines.map((l) => (
-            <tr key={`${l.source}-${l.payment_id}-${l.role}`}>
+          {data.lines.map((l) => {
+            const deal = `${l.client_id}|${l.close_day}`;
+            return (
+            <Fragment key={`${l.source}-${l.payment_id}-${l.role}`}>
+            <tr>
               <td className="py-1 pr-3 whitespace-nowrap">{fmtDay(l.day)}</td>
               <td className="py-1 pr-3">
                 {l.client_name}
@@ -206,8 +232,37 @@ export function PaymentLines({ repId, start, end, version }: { repId: string; st
               <td className="py-1 pr-3 text-right tabular-nums">{money(l.cash_cents, true)}</td>
               <td className="py-1 pr-3 text-right tabular-nums">{pct(l.pct)}</td>
               <td className="py-1 text-right tabular-nums font-medium">{money(l.payout_cents, true)}</td>
+              {admin ? (
+                <td className="py-1 pl-3 text-right whitespace-nowrap">
+                  <button
+                    type="button"
+                    onClick={() => setFixing(fixing === deal ? null : deal)}
+                    aria-expanded={fixing === deal}
+                    className="font-medium text-violet-700 dark:text-violet-300 hover:underline"
+                  >
+                    Fix credit
+                  </button>
+                </td>
+              ) : null}
             </tr>
-          ))}
+            {fixing === deal ? (
+              <tr>
+                <td colSpan={8} className="py-2">
+                  <CreditFix
+                    clientId={l.client_id}
+                    closeDay={l.close_day}
+                    onCancel={() => setFixing(null)}
+                    onSaved={() => {
+                      setFixing(null);
+                      onCreditChanged?.();
+                    }}
+                  />
+                </td>
+              </tr>
+            ) : null}
+            </Fragment>
+            );
+          })}
         </tbody>
       </table>
       {data.truncated ? (

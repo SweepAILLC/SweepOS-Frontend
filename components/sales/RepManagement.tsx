@@ -235,7 +235,19 @@ function Profile({
               }}
             />
           ) : null}
-          {showPayments ? <PaymentLines repId={p.rep_user_id} start={start} end={end} version={version} /> : null}
+          {showPayments ? (
+            <PaymentLines
+              repId={p.rep_user_id}
+              start={start}
+              end={end}
+              version={version}
+              admin={admin}
+              onCreditChanged={() => {
+                setVersion((v) => v + 1);
+                onSaved();
+              }}
+            />
+          ) : null}
         </div>
 
         <div className="space-y-3 lg:border-l lg:border-gray-100 lg:dark:border-gray-800 lg:pl-4">
@@ -303,7 +315,11 @@ export default function RepManagement() {
       {data && t ? (
         <div className={`space-y-4 ${loading ? 'opacity-60 transition-opacity' : ''}`}>
           {admin ? (
-            <div className={`${card} grid grid-cols-1 sm:grid-cols-3 gap-3`}>
+            <div
+              className={`${card} grid grid-cols-1 gap-3 ${
+                data.ai_setter_connected || (t.ai_set_cash_cents ?? 0) > 0 ? 'sm:grid-cols-4' : 'sm:grid-cols-3'
+              }`}
+            >
               <Tile label="Attributed cash" value={money(t.attributed_cash_cents)} sub="Each payment counted once" />
               <Tile label="Commission payout" value={money(t.payout_cents, true)} sub="At each rep's rates" />
               <Tile
@@ -311,6 +327,13 @@ export default function RepManagement() {
                 value={money(t.unattributed_cash_cents)}
                 sub="From clients with no logged close yet"
               />
+              {data.ai_setter_connected || (t.ai_set_cash_cents ?? 0) > 0 ? (
+                <Tile
+                  label="Set by SWEEP Setter (AI)"
+                  value={money(t.ai_set_cash_cents)}
+                  sub={`${t.ai_set_clients ?? 0} client${t.ai_set_clients === 1 ? '' : 's'} · no setter commission`}
+                />
+              ) : null}
             </div>
           ) : null}
 

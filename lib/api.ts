@@ -1023,6 +1023,9 @@ export interface SalesCommissionsResponse {
     attributed_cash_cents: number | null;
     /** Admin only: cash from clients with no logged close before the payment. */
     unattributed_cash_cents: number | null;
+    /** Admins only: cash from leads the AI setter (SWEEP Setter) booked. No commission on it. */
+    ai_set_cash_cents: number | null;
+    ai_set_clients: number | null;
   };
   reps: SalesCommissionRep[];
 }
@@ -1072,6 +1075,36 @@ export interface SalesRepProfilesResponse {
   profiles: SalesRepProfile[];
   /** Admins only: closers named on calls who couldn't be tied to an org member. */
   unmatched_closers: SalesDashboardRep[];
+  /** Admins only: the org runs an AI setter (SWEEP Setter or Closeloop). */
+  ai_setter_connected: boolean;
+}
+
+export interface SalesCreditPerson {
+  user_id: string;
+  name: string;
+}
+
+/** GET/PUT /sales-commissions/credit — who closed and set one deal (admins). */
+export interface SalesDealCredit {
+  client_id: string;
+  client_name: string;
+  close_day: string;
+  closer: SalesCreditPerson | null;
+  setter: (SalesCreditPerson & { ai?: false }) | { ai: true; user_id: null; name: string } | null;
+  suggested_setter: { ai: boolean; user_id: string | null; name: string | null; reason: string };
+  ai_setter_connected: boolean;
+  dm: {
+    username: string | null;
+    owner: SalesCreditPerson | null;
+    booked_by: SalesCreditPerson | null;
+    first_message_at: string | null;
+    pitched_at: string | null;
+    lead_messages: number;
+    business_messages: number;
+    team_messages: (SalesCreditPerson & { count: number })[];
+  } | null;
+  members: SalesCreditPerson[];
+  history: { role: 'closer' | 'setter'; from: string; to: string; by: string | null; note: string | null; at: string | null }[];
 }
 
 /** GET /call-library/sales-dashboard — roll-up of completed sales-call audits. */
@@ -4650,6 +4683,25 @@ class ApiClient {
   async getSalesRepProfiles(params: { start?: string; end?: string }): Promise<SalesRepProfilesResponse> {
     const response = await this.client.get('/sales-commissions/profiles', { params, timeout: 30000 });
     return response.data as SalesRepProfilesResponse;
+  }
+
+  async getSalesDealCredit(clientId: string, closeDay: string): Promise<SalesDealCredit> {
+    const response = await this.client.get('/sales-commissions/credit', {
+      params: { client_id: clientId, close_day: closeDay },
+    });
+    return response.data as SalesDealCredit;
+  }
+
+  /** Leave a role out to keep it; 'none' clears it; the setter also takes 'ai'. */
+  async fixSalesDealCredit(
+    clientId: string,
+    closeDay: string,
+    body: { closer?: string; setter?: string; note?: string }
+  ): Promise<SalesDealCredit> {
+    const response = await this.client.put('/sales-commissions/credit', body, {
+      params: { client_id: clientId, close_day: closeDay },
+    });
+    return response.data as SalesDealCredit;
   }
 
   async getSalesCommissionLines(params: {
