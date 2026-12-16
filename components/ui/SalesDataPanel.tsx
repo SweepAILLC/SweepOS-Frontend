@@ -24,11 +24,11 @@ export default function SalesDataPanel({ sub }: { sub: SalesDataSub }) {
             <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Sales Data</p>
             <h2 className="text-2xl font-bold text-gray-900 dark:text-gray-100">Sales Dashboard</h2>
             <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
-              Most common objections, where sales calls stalled, and the weaknesses that keep showing up, compiled
-              from every analyzed sales call in the Call Library.
+              Cash and commission each rep earned, plus the most common objections, where sales calls stalled, and
+              the weaknesses that keep showing up across every analyzed sales call in the Call Library.
             </p>
           </div>
-          <PageDateRange caption="Applies to every call on this dashboard" />
+          <PageDateRange caption="Applies to everything on this dashboard" />
         </div>
         <SalesDashboard />
       </div>

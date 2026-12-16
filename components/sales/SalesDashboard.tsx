@@ -10,6 +10,7 @@ import {
 } from '@/lib/api';
 import { formatApiError } from '@/lib/apiError';
 import { useDateRange } from '@/contexts/DateRangeContext';
+import CashAttributed from '@/components/sales/CashAttributed';
 import RecurringObjectionThemes from '@/components/sales/RecurringObjectionThemes';
 import RepScorecards from '@/components/sales/RepScorecards';
 
@@ -198,6 +199,8 @@ export default function SalesDashboard() {
           </select>
         ) : null}
       </div>
+
+      <CashAttributed />
 
       {error ? (
         <div className="rounded-xl border border-rose-500/30 bg-rose-500/5 px-4 py-3 text-sm text-rose-700 dark:text-rose-300">

@@ -987,6 +987,70 @@ export interface SalesDashboardRep {
 }
 
 /** GET /call-library/sales-dashboard — roll-up of completed sales-call audits. */
+export interface SalesCommissionRep {
+  rep_user_id: string;
+  rep_name: string;
+  rep_email: string | null;
+  closer_cash_cents: number;
+  setter_cash_cents: number;
+  cash_cents: number;
+  closer_clients: number;
+  setter_clients: number;
+  /** Rate in force on the last day of the range; null = never set. */
+  closer_pct: number | null;
+  setter_pct: number | null;
+  /** Day the current rate started; null = applies to all history. */
+  rate_from: string | null;
+  /** A different rate applied for part of the range. */
+  rate_changed_in_range: boolean;
+  closer_payout_cents: number;
+  setter_payout_cents: number;
+  payout_cents: number;
+}
+
+export interface SalesCommissionsResponse {
+  range_start: string | null;
+  range_end: string;
+  currency: string;
+  /** Admin/owner: sees every rep and edits rates. Members get only their own row. */
+  can_edit: boolean;
+  totals: {
+    closer_cash_cents: number;
+    setter_cash_cents: number;
+    payout_cents: number;
+    /** Admin only (null for members). Each payment once. */
+    attributed_cash_cents: number | null;
+    /** Admin only: cash from clients with no logged close before the payment. */
+    unattributed_cash_cents: number | null;
+  };
+  reps: SalesCommissionRep[];
+}
+
+export interface SalesCommissionLine {
+  payment_id: string;
+  source: 'stripe' | 'whop' | 'manual';
+  client_id: string;
+  client_name: string;
+  day: string;
+  close_day: string;
+  role: 'closer' | 'setter';
+  cash_cents: number;
+  pct: number;
+  payout_cents: number;
+}
+
+export interface SalesCommissionLinesResponse {
+  rep_user_id: string;
+  total: number;
+  truncated: boolean;
+  lines: SalesCommissionLine[];
+}
+
+export interface SalesCommissionRateHistory {
+  rep_user_id: string;
+  history: { effective_from: string | null; setter_pct: number; closer_pct: number }[];
+}
+
 export interface SalesDashboardResponse {
   window_days: number | null;
   salesperson: string | null;
@@ -4548,6 +4612,28 @@ class ApiClient {
   async getSalesDashboard(params?: { days?: number; start?: string; end?: string; salesperson?: string }): Promise<SalesDashboardResponse> {
     const response = await this.client.get('/call-library/sales-dashboard', { params, timeout: 25000 });
     return response.data as SalesDashboardResponse;
+  }
+
+  async getSalesCommissions(params: { start?: string; end?: string }): Promise<SalesCommissionsResponse> {
+    const response = await this.client.get('/sales-commissions', { params, timeout: 25000 });
+    return response.data as SalesCommissionsResponse;
+  }
+
+  async getSalesCommissionLines(params: {
+    rep_user_id: string;
+    start?: string;
+    end?: string;
+  }): Promise<SalesCommissionLinesResponse> {
+    const response = await this.client.get('/sales-commissions/lines', { params, timeout: 25000 });
+    return response.data as SalesCommissionLinesResponse;
+  }
+
+  async setSalesCommissionRate(
+    userId: string,
+    body: { setter_pct: number; closer_pct: number; effective_from?: string | null; all_history?: boolean }
+  ): Promise<SalesCommissionRateHistory> {
+    const response = await this.client.put(`/sales-commissions/rates/${encodeURIComponent(userId)}`, body);
+    return response.data as SalesCommissionRateHistory;
   }
 
   async patchCallLibraryReport(reportId: string, callTitle: string): Promise<{ ok: boolean; id: string }> {
