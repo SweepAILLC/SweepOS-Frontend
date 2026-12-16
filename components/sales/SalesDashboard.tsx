@@ -182,8 +182,8 @@ export default function SalesDashboard() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center gap-2">
-        {(data?.salespeople.length ?? 0) > 1 || salesperson ? (
+      {(data?.salespeople.length ?? 0) > 1 || salesperson ? (
+        <div className="flex flex-wrap items-center gap-2">
           <select
             value={salesperson}
             onChange={(e) => setSalesperson(e.target.value)}
@@ -197,8 +197,8 @@ export default function SalesDashboard() {
               </option>
             ))}
           </select>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
 
       <CashAttributed />
 
