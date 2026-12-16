@@ -303,7 +303,7 @@ export default function RepManagement() {
       {data && t ? (
         <div className={`space-y-4 ${loading ? 'opacity-60 transition-opacity' : ''}`}>
           {admin ? (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className={`${card} grid grid-cols-1 sm:grid-cols-3 gap-3`}>
               <Tile label="Attributed cash" value={money(t.attributed_cash_cents)} sub="Each payment counted once" />
               <Tile label="Commission payout" value={money(t.payout_cents, true)} sub="At each rep's rates" />
               <Tile
