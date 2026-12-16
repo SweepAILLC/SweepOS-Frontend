@@ -201,7 +201,7 @@ export default function SalesDashboard() {
             <Stat
               label="Total issues"
               value={String(t.total_issues)}
-              sub={`${t.weaknesses_flagged} weaknesses + ${t.objections_raised} objections on lost calls`}
+              sub={`${t.weaknesses_flagged} weakness${t.weaknesses_flagged === 1 ? '' : 'es'} + ${t.objections_raised} objection${t.objections_raised === 1 ? '' : 's'} on lost calls`}
               tone={t.total_issues > 0 ? 'bad' : undefined}
             />
             <Stat
