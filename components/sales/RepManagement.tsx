@@ -235,19 +235,6 @@ function Profile({
               }}
             />
           ) : null}
-          {showPayments ? (
-            <PaymentLines
-              repId={p.rep_user_id}
-              start={start}
-              end={end}
-              version={version}
-              admin={admin}
-              onCreditChanged={() => {
-                setVersion((v) => v + 1);
-                onSaved();
-              }}
-            />
-          ) : null}
         </div>
 
         <div className="space-y-3 lg:border-l lg:border-gray-100 lg:dark:border-gray-800 lg:pl-4">
@@ -263,6 +250,22 @@ function Profile({
           )}
         </div>
       </div>
+      {showPayments ? (
+        <div className="mt-4 border-t border-gray-100 dark:border-gray-800 pt-3">
+          <h4 className="mb-2 text-sm font-semibold text-gray-900 dark:text-gray-100">Payments</h4>
+          <PaymentLines
+            repId={p.rep_user_id}
+            start={start}
+            end={end}
+            version={version}
+            admin={admin}
+            onCreditChanged={() => {
+              setVersion((v) => v + 1);
+              onSaved();
+            }}
+          />
+        </div>
+      ) : null}
     </section>
   );
 }
