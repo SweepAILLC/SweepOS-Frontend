@@ -96,14 +96,18 @@ const compactCount = (v: number) => new Intl.NumberFormat(undefined, { notation:
 type ContentBasis = ContentRateSource | 'mixed';
 const CONTENT_SOURCE_LABEL: Record<ContentBasis, string> = {
   coach: 'set by coach',
-  history: 'from your last 180 days',
-  mixed: 'coach-set and from your last 180 days',
-  starter: 'starter estimate until there are 5 organic clients',
+  history: 'from your own posts and stories',
+  mixed: 'coach-set and from your own posts and stories',
+  starter: 'assumes every client is organic until the first client closes',
+  none: 'expected numbers start after your first organic client',
+  no_data: 'no data yet',
 };
-/** One honest label for the content rates: any estimate wins, then a coach/history mix. */
+/** One honest label for the content rates shown (rows with no data are hidden). */
 function worstSource(sources: Record<ContentRateKey, ContentRateSource>): ContentBasis {
-  const all = Object.values(sources);
-  if (all.includes('starter')) return 'starter';
+  const all = (Object.entries(sources) as [ContentRateKey, ContentRateSource][])
+    .filter(([k, v]) => k !== 'organicPct' && v !== 'no_data')
+    .map(([, v]) => v);
+  if (all.includes('none')) return 'none';
   return all.includes('coach') && all.includes('history') ? 'mixed' : all.includes('coach') ? 'coach' : 'history';
 }
 
@@ -333,7 +337,7 @@ export default function ClientRoadmapView({
   // Same chain for every funnel. Bars build through the month toward the month's goal and
   // start over next month; this week's numbers sit underneath. Targets all follow the month goal.
   const mtd = wk.month_to_date;
-  const metric = (label: string, key: TargetKey | 'posts' | 'views', kind: 'count' | 'money' | 'content' = 'count') => ({
+  const metric = (label: string, key: TargetKey | 'posts' | 'stories' | 'views', kind: 'count' | 'money' | 'content' = 'count') => ({
     label,
     key,
     money: kind === 'money',
@@ -351,9 +355,15 @@ export default function ClientRoadmapView({
     metric('New clients', 'closes'),
     metric('Cash collected', 'revenue_cents', 'money'),
   ];
-  // Content model: posts and views this month's new-client target needs (Instagram actuals).
-  const contentMetrics = [metric('Posts', 'posts', 'content'), metric('Views', 'views', 'content')];
+  // Content model: posts, stories and views (post + story views) this month's new-client
+  // target needs, against Instagram actuals. Only content the org has data for is shown.
   const cm = header.content_model;
+  const has = cm?.available ?? { posts: false, stories: false };
+  const contentMetrics = [
+    ...(has.posts ? [metric('Posts', 'posts', 'content')] : []),
+    ...(has.stories ? [metric('Stories', 'stories', 'content')] : []),
+    ...(has.posts || has.stories ? [metric(has.posts && has.stories ? 'Views (posts + stories)' : 'Views', 'views', 'content')] : []),
+  ];
   const monthWeeks = view.weeks.filter((w) => w.month_index === wk.month_index);
   const weekMonth = months.find((m) => m.month_index === wk.month_index);
   const weekMonthLabel = weekMonth ? monthLabel(weekMonth) : `Month ${wk.month_index}`;
@@ -484,10 +494,11 @@ export default function ClientRoadmapView({
                 .join(' · ')}
             </p>
           ) : null}
-          {header.required_inputs.posts != null || header.required_inputs.views != null ? (
-            <p className="text-[11px] text-gray-500 truncate" title="Posts and views to bring in the organic share of those clients">
+          {header.required_inputs.posts != null || header.required_inputs.stories != null || header.required_inputs.views != null ? (
+            <p className="text-[11px] text-gray-500 truncate" title="Posts, stories and views (post + story) to bring in the organic share of those clients">
               {[
                 header.required_inputs.posts != null ? `~${num(header.required_inputs.posts, 0)} posts` : null,
+                header.required_inputs.stories != null ? `~${num(header.required_inputs.stories, 0)} stories` : null,
                 header.required_inputs.views != null ? `~${compactCount(header.required_inputs.views)} views` : null,
               ]
                 .filter(Boolean)
@@ -714,11 +725,11 @@ export default function ClientRoadmapView({
                   </div>
                   <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">{weekMonthLabel} so far</p>
                   <ul className="space-y-2 -mt-1">
-                    {[...metrics, ...contentMetrics].map((m) => {
+                    {[...metrics, ...contentMetrics].map((m, i) => {
                       const fmt = (v: number) => (m.money ? money(v) : m.key === 'views' ? compactCount(v) : num(v, 0));
                       return (
                         <li key={m.label}>
-                          {m.key === 'posts' ? (
+                          {i === metrics.length ? (
                             <p className="pt-1 pb-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-500 border-t border-gray-200 dark:border-white/10">
                               Content needed
                               {cm ? (
@@ -893,11 +904,19 @@ export default function ClientRoadmapView({
             {cm ? (
               <div className="mt-2">
                 <p className="text-[10px] font-semibold uppercase tracking-wide text-gray-500 mb-1">Content model</p>
-                <div className="grid grid-cols-3 gap-1 text-center">
-                  {CONTENT_RATE_KEYS.map((k) => {
+                <div className="grid grid-cols-4 gap-1 text-center">
+                  {CONTENT_RATE_KEYS.filter((k) => cm.sources[k] !== 'no_data').map((k) => {
                     const v = cm.rates[k];
-                    const label = k === 'organicPct' ? 'From organic' : k === 'postsPerClient' ? 'Posts / client' : 'Views / client';
-                    const shown = k === 'organicPct' ? `${num(v, 0)}%` : k === 'viewsPerClient' ? compactCount(v) : num(v, 1);
+                    const label =
+                      k === 'organicPct'
+                        ? 'From organic'
+                        : k === 'postsPerClient'
+                          ? 'Posts / client'
+                          : k === 'storiesPerClient'
+                            ? 'Stories / client'
+                            : 'Views / client';
+                    const shown =
+                      v == null ? '—' : k === 'organicPct' ? `${num(v, 0)}%` : k === 'viewsPerClient' ? compactCount(v) : num(v, 1);
                     const src = cm.sources[k];
                     return (
                       <div key={k} className="rounded bg-gray-50 dark:bg-white/[0.04] px-1 py-1" title={CONTENT_SOURCE_LABEL[src]}>
@@ -923,9 +942,18 @@ export default function ClientRoadmapView({
                   })}
                 </div>
                 <p className="mt-1 text-[10px] text-gray-400">
-                  {worstSource(cm.sources) === 'starter'
-                    ? 'Estimates until this account has 5 organic clients.'
-                    : `Last ${cm.history.window_days} days: ${cm.history.posts} posts, ${compactCount(cm.history.views)} views, ${cm.history.organic_clients} organic clients.`}
+                  {!has.posts && !has.stories
+                    ? 'No posts or stories synced yet, so no content targets.'
+                    : worstSource(cm.sources) === 'none'
+                      ? 'Content targets start after this account’s first organic client.'
+                      : `Last ${cm.history.window_days} days: ${[
+                          has.posts ? `${cm.history.posts} posts` : null,
+                          has.stories ? `${cm.history.stories ?? 0} stories` : null,
+                          `${compactCount(cm.history.views + (cm.history.story_views ?? 0))} views`,
+                          `${cm.history.organic_clients} organic clients`,
+                        ]
+                          .filter(Boolean)
+                          .join(', ')}.${cm.history.low_sample ? ' Early estimate (under 5 organic clients).' : ''}`}
                   {editLive ? ' Click a value to set it; clear it to go back.' : ''}
                 </p>
               </div>
