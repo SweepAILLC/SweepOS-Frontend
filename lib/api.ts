@@ -938,7 +938,7 @@ export interface CallLibraryRep {
   name: string;
   ai: boolean;
   /** deal = credit on a logged close; host = hosted the call; dm_owner = owned the Instagram thread when it booked. */
-  basis: 'deal' | 'host' | 'dm_owner';
+  basis: 'deal' | 'host' | 'audit' | 'dm_owner';
 }
 
 export interface CallLibraryListResponse {
