@@ -365,6 +365,54 @@ export interface InstagramPerformance {
   username?: string | null;
 }
 
+export interface InstagramStoryFrame {
+  id: string;
+  posted_at: string | null;
+  permalink?: string | null;
+  media_type?: string | null;
+  thumbnail_url?: string | null;
+  views: number | null;
+  reach: number | null;
+  replies: number | null;
+  tap_forward: number | null;
+  tap_back: number | null;
+  exits: number | null;
+  swipe_forward: number | null;
+  tap_forward_rate: number | null;
+  insights_status: string;
+}
+
+export interface InstagramStorySequence {
+  started_at: string;
+  ended_at: string;
+  frames: number;
+  first_frame_views: number | null;
+  first_frame_reach: number | null;
+  last_frame_views: number | null;
+  replies: number | null;
+  reply_rate: number | null;
+  tap_forward_rate: number | null;
+  frame_list: InstagramStoryFrame[];
+}
+
+export interface InstagramStorySummary {
+  sequences: number;
+  frames: number;
+  views: number;
+  replies: number | null;
+  tap_forward_rate: number | null;
+  reply_rate: number | null;
+}
+
+export interface InstagramStoryReport {
+  connected: boolean;
+  summary: InstagramStorySummary;
+  previous: InstagramStorySummary | null;
+  sequences: InstagramStorySequence[];
+  sequence_gap_hours: number;
+  capturing_since: string | null;
+}
+
 export interface StripeConnectionStatus {
   connected: boolean;
   message?: string | null;
@@ -2554,6 +2602,12 @@ class ApiClient {
     const params = typeof window === 'number' ? { days: window } : window;
     const response = await this.client.get('/instagram/performance', { params });
     return response.data as InstagramPerformance;
+  }
+
+  /** Story sequences with tap-forward rate (CTR) and reply rate, for the shared date-range filter. */
+  async getInstagramStories(window: { start?: string; end: string; compare_start?: string; compare_end?: string }) {
+    const response = await this.client.get('/instagram/stories', { params: window });
+    return response.data as InstagramStoryReport;
   }
 
   /** A day count, or the shared date-range filter's `{ start?, end }` (short ranges reach back to 28 days). */

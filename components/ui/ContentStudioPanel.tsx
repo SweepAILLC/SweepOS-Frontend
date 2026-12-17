@@ -14,6 +14,7 @@ import { formatApiError } from '@/lib/apiError';
 import AdsTab from '@/components/marketing/AdsTab';
 import ContentEngineTab from '@/components/marketing/ContentEngineTab';
 import PerformanceTab from '@/components/marketing/PerformanceTab';
+import StoriesTab from '@/components/marketing/StoriesTab';
 
 type SubTab = 'organic' | 'ads' | 'content_engine';
 
@@ -31,6 +32,18 @@ function parseSub(raw: string | string[] | undefined): SubTab {
   return 'organic';
 }
 
+type OrganicView = 'posts' | 'stories';
+
+const ORGANIC_VIEWS: { id: OrganicView; label: string }[] = [
+  { id: 'posts', label: 'Posts' },
+  { id: 'stories', label: 'Stories' },
+];
+
+function parseOrganicView(raw: string | string[] | undefined): OrganicView {
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  return value === 'stories' ? 'stories' : 'posts';
+}
+
 /**
  * Last bootstrap this session. The panel remounts when moving between Marketing Intel tabs
  * and other tabs; showing the last result right away (and refreshing quietly) avoids a
@@ -41,6 +54,12 @@ let lastBootstrap: ContentStudioBootstrap | null = null;
 export default function ContentStudioPanel() {
   const router = useRouter();
   const sub = parseSub(router.query.sub);
+  const organicView = parseOrganicView(router.query.view);
+  const setOrganicView = (view: OrganicView) => {
+    const query = { ...router.query, view };
+    if (view === 'posts') delete (query as Record<string, unknown>).view;
+    void router.replace({ pathname: router.pathname, query }, undefined, { shallow: true });
+  };
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const { setLoading: setGlobalLoading } = useLoading();
@@ -171,8 +190,11 @@ export default function ContentStudioPanel() {
         </>
       );
     }
+    if (organicView === 'stories') {
+      return 'Story sequences: how many viewers tap through each frame (CTR) and how many reply (opt-ins).';
+    }
     return 'Instagram period metrics, top posts, and underperformers.';
-  }, [sub]);
+  }, [sub, organicView]);
 
   return (
     <div className="max-w-6xl mx-auto w-full px-1 pb-12 space-y-6">
@@ -182,6 +204,30 @@ export default function ContentStudioPanel() {
           {SUB_TABS.find((t) => t.id === sub)?.label}
         </h2>
         <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">{headerBlurb}</p>
+        {sub === 'organic' && (
+          <div
+            role="tablist"
+            aria-label="Organic view"
+            className="mt-3 inline-flex rounded-lg border border-gray-300/60 dark:border-white/10 p-0.5 bg-white/40 dark:bg-white/5"
+          >
+            {ORGANIC_VIEWS.map((v) => (
+              <button
+                key={v.id}
+                type="button"
+                role="tab"
+                aria-selected={organicView === v.id}
+                onClick={() => setOrganicView(v.id)}
+                className={`px-3 py-1 text-sm font-semibold rounded-md transition-colors ${
+                  organicView === v.id
+                    ? 'bg-white dark:bg-white/15 text-gray-900 dark:text-gray-100 shadow-sm'
+                    : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100'
+                }`}
+              >
+                {v.label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {sub === 'ads' ? (
@@ -204,7 +250,7 @@ export default function ContentStudioPanel() {
         />
       ) : (
         <DateRangeProvider storageKey="marketing-intel-organic" defaultPreset="last_90" defaultCompare="previous_period">
-          <PerformanceTab />
+          {organicView === 'stories' ? <StoriesTab /> : <PerformanceTab />}
         </DateRangeProvider>
       )}
     </div>
