@@ -927,6 +927,18 @@ export interface CallLibraryItem {
   attendees: CallLibraryAttendee[] | null;
   report: Record<string, unknown> | null;
   computed_at: string | null;
+  /** Who closed this call: the deal's credited closer, else the call's host. */
+  closer?: CallLibraryRep | null;
+  /** Who set this call: the client's credited setter (AI included), else the DM owner at booking. */
+  setter?: CallLibraryRep | null;
+}
+
+export interface CallLibraryRep {
+  user_id: string | null;
+  name: string;
+  ai: boolean;
+  /** deal = credit on a logged close; host = hosted the call; dm_owner = owned the Instagram thread when it booked. */
+  basis: 'deal' | 'host' | 'dm_owner';
 }
 
 export interface CallLibraryListResponse {
@@ -944,10 +956,10 @@ export interface SalesDashboardObjection {
   key: string;
   label: string;
   count: number;
-  handled_well: number;
-  on_closed_calls: number;
+  /** Calls (that didn't close) this objection came up on. */
+  call_count: number;
   classification: { fear: number; logistics: number; mixed: number };
-  examples: (SalesDashboardCallRef & { quote: string | null; summary: string; handled_well: boolean })[];
+  examples: (SalesDashboardCallRef & { quote: string | null; summary: string })[];
 }
 
 export interface SalesDashboardWeakness {
@@ -968,6 +980,8 @@ export type SalesDashboardStage = 'discovery' | 'pitch' | 'objections';
 /** One closer's scorecard on the Sales Dashboard (`reps[]`). */
 export interface SalesDashboardRep {
   name: string;
+  /** The closer's user id when their calls are linked to them. */
+  rep_user_id: string | null;
   /** Calls whose audit named no closer. */
   unassigned: boolean;
   sales_calls: number;
@@ -977,13 +991,132 @@ export interface SalesDashboardRep {
   stage_scores: Record<SalesDashboardStage, number | null>;
   weakest_stage: string | null;
   top_hang_up: string | null;
+  /** Objections on this closer's calls that didn't close. */
   objections_raised: number;
-  objections_handled_well: number;
   total_issues: number;
   issues_per_call: number | null;
   top_weakness: { label: string; count: number } | null;
   top_objection: { label: string; count: number } | null;
   recent_calls: (SalesDashboardCallRef & { deal_closed: boolean; call_score: number | null })[];
+}
+
+export interface SalesCommissionRep {
+  rep_user_id: string;
+  rep_name: string;
+  rep_email: string | null;
+  closer_cash_cents: number;
+  setter_cash_cents: number;
+  cash_cents: number;
+  closer_clients: number;
+  setter_clients: number;
+  /** Rate in force on the last day of the range; null = never set. */
+  closer_pct: number | null;
+  setter_pct: number | null;
+  /** Day the current rate started; null = applies to all history. */
+  rate_from: string | null;
+  /** A different rate applied for part of the range. */
+  rate_changed_in_range: boolean;
+  closer_payout_cents: number;
+  setter_payout_cents: number;
+  payout_cents: number;
+}
+
+export interface SalesCommissionsResponse {
+  range_start: string | null;
+  range_end: string;
+  currency: string;
+  /** Admin/owner: sees every rep and edits rates. Members get only their own row. */
+  can_edit: boolean;
+  totals: {
+    closer_cash_cents: number;
+    setter_cash_cents: number;
+    payout_cents: number;
+    /** Admin only (null for members). Each payment once. */
+    attributed_cash_cents: number | null;
+    /** Admin only: cash from clients with no logged close before the payment. */
+    unattributed_cash_cents: number | null;
+    /** Admins only: cash from leads the AI setter (SWEEP Setter) booked. No commission on it. */
+    ai_set_cash_cents: number | null;
+    ai_set_clients: number | null;
+  };
+  reps: SalesCommissionRep[];
+}
+
+export interface SalesCommissionLine {
+  payment_id: string;
+  source: 'stripe' | 'whop' | 'manual';
+  client_id: string;
+  client_name: string;
+  day: string;
+  close_day: string;
+  role: 'closer' | 'setter';
+  cash_cents: number;
+  pct: number;
+  payout_cents: number;
+}
+
+export interface SalesCommissionLinesResponse {
+  rep_user_id: string;
+  total: number;
+  truncated: boolean;
+  lines: SalesCommissionLine[];
+}
+
+export interface SalesCommissionRateHistory {
+  rep_user_id: string;
+  history: { effective_from: string | null; setter_pct: number; closer_pct: number }[];
+}
+
+/** One rep on the Rep Management tab (GET /sales-commissions/profiles). */
+export interface SalesRepProfile {
+  rep_user_id: string;
+  name: string;
+  email: string | null;
+  roles: ('closer' | 'setter')[];
+  commission: SalesCommissionRep;
+  /** Present when the rep closed analyzed sales calls in the range. */
+  scorecard: SalesDashboardRep | null;
+}
+
+export interface SalesRepProfilesResponse {
+  range_start: string | null;
+  range_end: string;
+  currency: string;
+  can_edit: boolean;
+  totals: SalesCommissionsResponse['totals'];
+  profiles: SalesRepProfile[];
+  /** Admins only: closers named on calls who couldn't be tied to an org member. */
+  unmatched_closers: SalesDashboardRep[];
+  /** Admins only: the org runs an AI setter (SWEEP Setter or Closeloop). */
+  ai_setter_connected: boolean;
+}
+
+export interface SalesCreditPerson {
+  user_id: string;
+  name: string;
+}
+
+/** GET/PUT /sales-commissions/credit — who closed and set one deal (admins). */
+export interface SalesDealCredit {
+  client_id: string;
+  client_name: string;
+  close_day: string;
+  closer: SalesCreditPerson | null;
+  setter: (SalesCreditPerson & { ai?: false }) | { ai: true; user_id: null; name: string } | null;
+  suggested_setter: { ai: boolean; user_id: string | null; name: string | null; reason: string };
+  ai_setter_connected: boolean;
+  dm: {
+    username: string | null;
+    owner: SalesCreditPerson | null;
+    booked_by: SalesCreditPerson | null;
+    first_message_at: string | null;
+    pitched_at: string | null;
+    lead_messages: number;
+    business_messages: number;
+    team_messages: (SalesCreditPerson & { count: number })[];
+  } | null;
+  members: SalesCreditPerson[];
+  history: { role: 'closer' | 'setter'; from: string; to: string; by: string | null; note: string | null; at: string | null }[];
 }
 
 /** GET /call-library/sales-dashboard — roll-up of completed sales-call audits. */
@@ -999,9 +1132,8 @@ export interface SalesDashboardResponse {
     not_closed: number;
     close_rate: number | null;
     avg_call_score: number | null;
+    /** Objections raised on calls that didn't close. */
     objections_raised: number;
-    objections_handled_well: number;
-    objections_unhandled: number;
     weaknesses_flagged: number;
     total_issues: number;
   };
@@ -2141,9 +2273,14 @@ class ApiClient {
     await this.client.delete(`/intelligence/documents/${encodeURIComponent(id)}`);
   }
 
-  async getOrgSalesContentThemes(opts: { detail?: boolean } = {}): Promise<{ themes: OrgSalesContentTheme[] }> {
+  async getOrgSalesContentThemes(
+    opts: { detail?: boolean; kind?: 'objection' | 'question' | 'other' } = {}
+  ): Promise<{ themes: OrgSalesContentTheme[] }> {
+    const params: Record<string, string | boolean> = {};
+    if (opts.detail) params.detail = true;
+    if (opts.kind) params.kind = opts.kind;
     const response = await this.client.get('/auth/me/sales-content-themes', {
-      params: opts.detail ? { detail: true } : undefined,
+      params: Object.keys(params).length ? params : undefined,
     });
     return response.data;
   }
@@ -4548,6 +4685,52 @@ class ApiClient {
   async getSalesDashboard(params?: { days?: number; start?: string; end?: string; salesperson?: string }): Promise<SalesDashboardResponse> {
     const response = await this.client.get('/call-library/sales-dashboard', { params, timeout: 25000 });
     return response.data as SalesDashboardResponse;
+  }
+
+  async getSalesCommissions(params: { start?: string; end?: string }): Promise<SalesCommissionsResponse> {
+    const response = await this.client.get('/sales-commissions', { params, timeout: 25000 });
+    return response.data as SalesCommissionsResponse;
+  }
+
+  async getSalesRepProfiles(params: { start?: string; end?: string }): Promise<SalesRepProfilesResponse> {
+    const response = await this.client.get('/sales-commissions/profiles', { params, timeout: 30000 });
+    return response.data as SalesRepProfilesResponse;
+  }
+
+  async getSalesDealCredit(clientId: string, closeDay: string): Promise<SalesDealCredit> {
+    const response = await this.client.get('/sales-commissions/credit', {
+      params: { client_id: clientId, close_day: closeDay },
+    });
+    return response.data as SalesDealCredit;
+  }
+
+  /** Leave a role out to keep it; 'none' clears it; the setter also takes 'ai'. */
+  async fixSalesDealCredit(
+    clientId: string,
+    closeDay: string,
+    body: { closer?: string; setter?: string; note?: string }
+  ): Promise<SalesDealCredit> {
+    const response = await this.client.put('/sales-commissions/credit', body, {
+      params: { client_id: clientId, close_day: closeDay },
+    });
+    return response.data as SalesDealCredit;
+  }
+
+  async getSalesCommissionLines(params: {
+    rep_user_id: string;
+    start?: string;
+    end?: string;
+  }): Promise<SalesCommissionLinesResponse> {
+    const response = await this.client.get('/sales-commissions/lines', { params, timeout: 25000 });
+    return response.data as SalesCommissionLinesResponse;
+  }
+
+  async setSalesCommissionRate(
+    userId: string,
+    body: { setter_pct: number; closer_pct: number; effective_from?: string | null; all_history?: boolean }
+  ): Promise<SalesCommissionRateHistory> {
+    const response = await this.client.put(`/sales-commissions/rates/${encodeURIComponent(userId)}`, body);
+    return response.data as SalesCommissionRateHistory;
   }
 
   async patchCallLibraryReport(reportId: string, callTitle: string): Promise<{ ok: boolean; id: string }> {

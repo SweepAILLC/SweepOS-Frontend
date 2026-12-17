@@ -10,8 +10,7 @@ import {
 } from '@/lib/api';
 import { formatApiError } from '@/lib/apiError';
 import { useDateRange } from '@/contexts/DateRangeContext';
-import RecurringObjectionThemes from '@/components/sales/RecurringObjectionThemes';
-import RepScorecards from '@/components/sales/RepScorecards';
+import CommonClientQuestions from '@/components/sales/CommonClientQuestions';
 
 const card = 'rounded-xl border border-gray-200 dark:border-gray-700/70 bg-white/80 dark:bg-gray-900/40 p-4';
 
@@ -25,9 +24,6 @@ function fmtDate(iso: string | null) {
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
-function pct(n: number, d: number) {
-  return d > 0 ? Math.round((n / d) * 100) : 0;
-}
 
 function Stat({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: 'bad' }) {
   return (
@@ -68,7 +64,6 @@ function SectionTitle({ title, hint }: { title: string; hint?: string }) {
 
 function ObjectionRow({ o, max }: { o: SalesDashboardObjection; max: number }) {
   const [open, setOpen] = useState(false);
-  const handledPct = pct(o.handled_well, o.count);
   return (
     <li className="py-3 first:pt-0 last:pb-0">
       <button type="button" onClick={() => setOpen((v) => !v)} className="w-full text-left" aria-expanded={open}>
@@ -80,7 +75,7 @@ function ObjectionRow({ o, max }: { o: SalesDashboardObjection; max: number }) {
           <Bar value={o.count} max={max} />
         </div>
         <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-          Handled well {handledPct}% · on {o.on_closed_calls} closed call{o.on_closed_calls === 1 ? '' : 's'}
+          On {o.call_count} lost call{o.call_count === 1 ? '' : 's'}
           {o.classification.fear > 0 ? ` · ${o.classification.fear} fear-based` : ''}
         </p>
       </button>
@@ -91,10 +86,6 @@ function ObjectionRow({ o, max }: { o: SalesDashboardObjection; max: number }) {
               {ex.quote ? <p className="italic text-gray-800 dark:text-gray-200">“{ex.quote}”</p> : null}
               {ex.summary ? <p className="mt-0.5 text-gray-600 dark:text-gray-400">{ex.summary}</p> : null}
               <p className="mt-1 text-gray-500 dark:text-gray-500">
-                <span className={ex.handled_well ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}>
-                  {ex.handled_well ? 'Handled' : 'Not handled'}
-                </span>
-                {' · '}
                 <Link href={callHref(ex.call_id)} className="text-violet-600 dark:text-violet-400 hover:underline">
                   {ex.call_title || 'Open call'}
                 </Link>
@@ -149,7 +140,6 @@ export default function SalesDashboard() {
   // Range comes from the tab header's shared date picker (PageDateRange).
   const { params } = useDateRange();
   const { start, end } = params;
-  const [salesperson, setSalesperson] = useState('');
   const [data, setData] = useState<SalesDashboardResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -158,13 +148,13 @@ export default function SalesDashboard() {
     setLoading(true);
     setError(null);
     try {
-      setData(await apiClient.getSalesDashboard({ start, end, salesperson: salesperson || undefined }));
+      setData(await apiClient.getSalesDashboard({ start, end }));
     } catch (e) {
       setError(formatApiError(e));
     } finally {
       setLoading(false);
     }
-  }, [start, end, salesperson]);
+  }, [start, end]);
 
   useEffect(() => {
     void load();
@@ -181,24 +171,6 @@ export default function SalesDashboard() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center gap-2">
-        {(data?.salespeople.length ?? 0) > 1 || salesperson ? (
-          <select
-            value={salesperson}
-            onChange={(e) => setSalesperson(e.target.value)}
-            className="text-sm rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-2.5 py-1.5 text-gray-800 dark:text-gray-200"
-            aria-label="Closer"
-          >
-            <option value="">All closers</option>
-            {(data?.salespeople ?? []).map((p) => (
-              <option key={p} value={p}>
-                {p}
-              </option>
-            ))}
-          </select>
-        ) : null}
-      </div>
-
       {error ? (
         <div className="rounded-xl border border-rose-500/30 bg-rose-500/5 px-4 py-3 text-sm text-rose-700 dark:text-rose-300">
           {error}
@@ -229,7 +201,7 @@ export default function SalesDashboard() {
             <Stat
               label="Total issues"
               value={String(t.total_issues)}
-              sub={`${t.weaknesses_flagged} weaknesses + ${t.objections_unhandled} unhandled objections`}
+              sub={`${t.weaknesses_flagged} weakness${t.weaknesses_flagged === 1 ? '' : 'es'} + ${t.objections_raised} objection${t.objections_raised === 1 ? '' : 's'} on lost calls`}
               tone={t.total_issues > 0 ? 'bad' : undefined}
             />
             <Stat
@@ -243,30 +215,24 @@ export default function SalesDashboard() {
               sub={t.avg_call_score == null ? undefined : `Avg call score ${Math.round(t.avg_call_score)}`}
             />
             <Stat
-              label="Objections handled well"
-              value={t.objections_raised ? `${pct(t.objections_handled_well, t.objections_raised)}%` : '—'}
-              sub={`${t.objections_handled_well} of ${t.objections_raised} raised · counts only when the deal closed on that call`}
+              label="Objections on lost calls"
+              value={String(t.objections_raised)}
+              sub={
+                t.not_closed
+                  ? `${(t.objections_raised / t.not_closed).toFixed(1)} per call that didn't close`
+                  : 'Every analyzed call closed'
+              }
             />
           </div>
-
-          {data.reps.length ? (
-            <div className={card}>
-              <SectionTitle
-                title="Closer scorecards"
-                hint="Each closer's average scores (0-100) and results for this date range. Click a closer to see their own report."
-              />
-              <RepScorecards reps={data.reps} selected={salesperson} onSelect={setSalesperson} />
-            </div>
-          ) : null}
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <section className={card}>
               <SectionTitle
                 title="Most common objections"
-                hint="Every objection raised on an analyzed sales call. Click one for the prospect's words."
+                hint="Objections from prospects who didn't buy. Objections on closed deals were overcome, so they're left out. Click one for the prospect's words."
               />
               {data.objections.length === 0 ? (
-                <p className="text-sm text-gray-500">No objections recorded.</p>
+                <p className="text-sm text-gray-500">No objections on calls that didn&apos;t close.</p>
               ) : (
                 <ul className="divide-y divide-gray-100 dark:divide-gray-800">
                   {data.objections.map((o) => (
@@ -327,12 +293,12 @@ export default function SalesDashboard() {
             </section>
           </div>
 
-          {!salesperson ? <RecurringObjectionThemes /> : null}
+          <CommonClientQuestions />
 
           <section className={card}>
             <SectionTitle
-              title={data.salesperson ? `${data.salesperson}'s recurring weaknesses` : 'Recurring closer weaknesses'}
-              hint="Weaknesses from each call's audit, grouped into patterns. Click one for the moments behind it."
+              title="Recurring closer weaknesses"
+              hint="Weaknesses from every closer's call audits, grouped into patterns. Each closer's own list is under Rep Management. Click one for the moments behind it."
             />
             {data.weaknesses.length === 0 ? (
               <p className="text-sm text-gray-500">No weaknesses flagged.</p>
