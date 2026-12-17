@@ -145,7 +145,19 @@ function mergeNewest(prev: InboxThreadDetail, page: InboxThreadDetail): InboxThr
 }
 
 /** Pick any number of tags; the list shows threads that have at least one of them. */
-function TagFilter({ known, value, onChange }: { known: string[]; value: string[]; onChange: (tags: string[]) => void }) {
+/** One multiselect for pipeline stages and tags. A thread shows when it is in any ticked
+ * stage and has any ticked tag; with only stages (or only tags) ticked, that list alone. */
+function StageTagFilter({
+  knownTags,
+  stages,
+  tags,
+  onChange,
+}: {
+  knownTags: string[];
+  stages: InboxStage[];
+  tags: string[];
+  onChange: (next: { stages: InboxStage[]; tags: string[] }) => void;
+}) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -164,19 +176,27 @@ function TagFilter({ known, value, onChange }: { known: string[]; value: string[
     };
   }, [open]);
   // Picked tags stay listed even when no thread on screen carries them any more.
-  const options = Array.from(new Set([...known, ...value])).sort((a, b) => a.localeCompare(b));
-  const toggle = (tag: string) => onChange(value.includes(tag) ? value.filter((t) => t !== tag) : [...value, tag]);
-  const label = !value.length ? 'All tags' : value.length === 1 ? value[0] : `${value.length} tags`;
+  const tagOptions = Array.from(new Set([...knownTags, ...tags])).sort((a, b) => a.localeCompare(b));
+  const toggleStage = (key: InboxStage) =>
+    onChange({ stages: stages.includes(key) ? stages.filter((k) => k !== key) : [...stages, key], tags });
+  const toggleTag = (tag: string) =>
+    onChange({ stages, tags: tags.includes(tag) ? tags.filter((t) => t !== tag) : [...tags, tag] });
+  const picked = [...stages.map((k) => STAGE_LABEL[k]), ...tags];
+  const label = !picked.length ? 'All stages & tags' : picked.length === 1 ? picked[0] : `${picked.length} filters`;
+  const heading = 'px-2 pb-0.5 pt-1.5 text-[10px] font-semibold uppercase tracking-wide text-gray-400';
+  const row =
+    'flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-xs text-gray-700 hover:bg-gray-500/10 dark:text-gray-200';
   return (
-    <div ref={box} className="relative shrink-0">
+    <div ref={box} className="relative min-w-0 flex-1">
       <button
         type="button"
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-label="Filter by tags"
+        aria-label="Filter by stages and tags"
+        title={picked.length > 1 ? picked.join(', ') : undefined}
         onClick={() => setOpen((o) => !o)}
-        className={`w-24 truncate rounded-lg border px-2 py-1.5 text-left text-xs ${
-          value.length
+        className={`w-full truncate rounded-lg border px-2 py-1.5 text-left text-xs ${
+          picked.length
             ? 'border-violet-400 bg-violet-500/10 text-violet-700 dark:border-violet-400/60 dark:text-violet-200'
             : 'border-gray-300/70 bg-white text-gray-700 dark:border-white/15 dark:bg-white/5 dark:text-gray-200'
         }`}
@@ -187,33 +207,46 @@ function TagFilter({ known, value, onChange }: { known: string[]; value: string[
         <div
           role="listbox"
           aria-multiselectable="true"
-          className="absolute right-0 z-20 mt-1 max-h-64 w-52 overflow-y-auto rounded-lg border border-gray-200 bg-white p-1 shadow-lg dark:border-white/10 dark:bg-gray-900"
+          className="absolute left-0 z-20 mt-1 max-h-72 w-56 overflow-y-auto rounded-lg border border-gray-200 bg-white p-1 shadow-lg dark:border-white/10 dark:bg-gray-900"
         >
-          {options.length ? (
-            options.map((tag) => (
-              <label
-                key={tag}
-                className="flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-xs text-gray-700 hover:bg-gray-500/10 dark:text-gray-200"
-              >
+          <p className={heading}>Stages</p>
+          {INBOX_STAGES.map((s) => (
+            <label key={s.key} className={row}>
+              <input
+                type="checkbox"
+                checked={stages.includes(s.key)}
+                onChange={() => toggleStage(s.key)}
+                className="h-3.5 w-3.5 accent-violet-600"
+              />
+              <span className="truncate">{s.label}</span>
+            </label>
+          ))}
+          <p className={heading}>Tags</p>
+          {tagOptions.length ? (
+            tagOptions.map((tag) => (
+              <label key={tag} className={row}>
                 <input
                   type="checkbox"
-                  checked={value.includes(tag)}
-                  onChange={() => toggle(tag)}
+                  checked={tags.includes(tag)}
+                  onChange={() => toggleTag(tag)}
                   className="h-3.5 w-3.5 accent-violet-600"
                 />
                 <span className="truncate">{tag}</span>
               </label>
             ))
           ) : (
-            <p className="px-2 py-1.5 text-xs text-gray-500">No tags yet.</p>
+            <p className="px-2 py-1 text-xs text-gray-500">No tags yet.</p>
           )}
-          {value.length ? (
+          {stages.length && tags.length ? (
+            <p className="px-2 pt-1.5 text-[11px] text-gray-500">In any ticked stage and with any ticked tag.</p>
+          ) : null}
+          {picked.length ? (
             <button
               type="button"
-              onClick={() => onChange([])}
+              onClick={() => onChange({ stages: [], tags: [] })}
               className="mt-1 w-full rounded px-2 py-1 text-left text-xs font-medium text-violet-600 hover:bg-violet-500/10 dark:text-violet-300"
             >
-              Clear tags
+              Clear all
             </button>
           ) : null}
         </div>
@@ -1361,7 +1394,8 @@ export default function ConversationsInbox({
   const [filter, setFilter] = useState<InboxFilter>('all');
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState('');
-  const [stageFilter, setStageFilter] = useState<InboxStage | ''>('');
+  const [stageFilter, setStageFilter] = useState<InboxStage[]>([]);
+  const stageKey = stageFilter.join('\u0001');
   const [tagFilter, setTagFilter] = useState<string[]>([]);
   const tagKey = tagFilter.join('\u0001');
   const [assigneeFilter, setAssigneeFilter] = useState<InboxAssigneeFilter>('');
@@ -1432,8 +1466,8 @@ export default function ConversationsInbox({
   }, [query]);
 
   // Latest list parameters, for the background poll (which must not restart on every change).
-  const listParams = useRef({ filter, search, stageFilter, tagFilter, tagKey, assigneeFilter, count: 0 });
-  listParams.current = { filter, search, stageFilter, tagFilter, tagKey, assigneeFilter, count: threads.length };
+  const listParams = useRef({ filter, search, stageFilter, stageKey, tagFilter, tagKey, assigneeFilter, count: 0 });
+  listParams.current = { filter, search, stageFilter, stageKey, tagFilter, tagKey, assigneeFilter, count: threads.length };
   const [syncing, setSyncing] = useState(false);
   const [syncNote, setSyncNote] = useState<string | null>(null);
 
@@ -1444,7 +1478,7 @@ export default function ConversationsInbox({
       const page = await apiClient.getInstagramInboxThreads({
         filter: p.filter,
         q: p.search || undefined,
-        stage: p.stageFilter || undefined,
+        stage: p.stageFilter.length ? p.stageFilter : undefined,
         tag: p.tagFilter.length ? p.tagFilter : undefined,
         assignee: p.assigneeFilter || undefined,
         limit: Math.min(MAX_POLL_ROWS, Math.max(PAGE, p.count)),
@@ -1455,7 +1489,7 @@ export default function ConversationsInbox({
       const changed =
         now.filter !== p.filter ||
         now.search !== p.search ||
-        now.stageFilter !== p.stageFilter ||
+        now.stageKey !== p.stageKey ||
         now.tagKey !== p.tagKey ||
         now.assigneeFilter !== p.assigneeFilter;
       if (changed) return;
@@ -1500,7 +1534,7 @@ export default function ConversationsInbox({
       f: InboxFilter,
       offset: number,
       q: string,
-      stage: InboxStage | '',
+      stages: InboxStage[] = [],
       tags: string[] = [],
       assignee: InboxAssigneeFilter = '',
     ) => {
@@ -1509,7 +1543,7 @@ export default function ConversationsInbox({
       const page = await apiClient.getInstagramInboxThreads({
         filter: f,
         q: q || undefined,
-        stage: stage || undefined,
+        stage: stages.length ? stages : undefined,
         tag: tags.length ? tags : undefined,
         assignee: assignee || undefined,
         limit: PAGE,
@@ -1528,8 +1562,15 @@ export default function ConversationsInbox({
   );
 
   useEffect(() => {
-    void loadThreads(filter, 0, search, stageFilter, tagKey ? tagKey.split('\u0001') : [], assigneeFilter);
-  }, [filter, search, stageFilter, tagKey, assigneeFilter, loadThreads]);
+    void loadThreads(
+      filter,
+      0,
+      search,
+      stageKey ? (stageKey.split('\u0001') as InboxStage[]) : [],
+      tagKey ? tagKey.split('\u0001') : [],
+      assigneeFilter,
+    );
+  }, [filter, search, stageKey, tagKey, assigneeFilter, loadThreads]);
 
   /** Setter/closer credit can move when the owner or the stage changes. */
   const refreshAttribution = useCallback((id: string) => {
@@ -1808,51 +1849,39 @@ export default function ConversationsInbox({
                 aria-label="Search conversations"
                 className="w-full rounded-lg border border-gray-300/70 bg-white px-3 py-1.5 text-xs text-gray-900 focus:border-violet-500 focus:outline-none dark:border-white/15 dark:bg-white/5 dark:text-gray-100"
               />
-              <select
-                value={stageFilter}
-                onChange={(e) => {
-                  setSelected(null);
-                  setStageFilter(e.target.value as InboxStage | '');
-                }}
-                aria-label="Filter by stage"
-                className="w-28 shrink-0 rounded-lg border border-gray-300/70 bg-white px-2 py-1.5 text-xs text-gray-700 dark:border-white/15 dark:bg-white/5 dark:text-gray-200"
-              >
-                <option value="">All stages</option>
-                {INBOX_STAGES.map((s) => (
-                  <option key={s.key} value={s.key}>
-                    {s.label}
-                  </option>
-                ))}
-              </select>
-              <TagFilter
-                known={knownTags}
-                value={tagFilter}
-                onChange={(next) => {
-                  setSelected(null);
-                  setTagFilter(next);
-                }}
-              />
-              <select
-                value={assigneeFilter}
-                onChange={(e) => {
-                  setSelected(null);
-                  setAssigneeFilter(e.target.value);
-                  window.localStorage.setItem(ASSIGNEE_FILTER_KEY, e.target.value);
-                }}
-                aria-label="Filter by owner"
-                className="w-28 shrink-0 rounded-lg border border-gray-300/70 bg-white px-2 py-1.5 text-xs text-gray-700 dark:border-white/15 dark:bg-white/5 dark:text-gray-200"
-              >
-                <option value="">Everyone</option>
-                <option value="me">Mine</option>
-                <option value="unassigned">Unassigned</option>
-                {team.members
-                  .filter((m) => m.user_id !== team.meId)
-                  .map((m) => (
-                    <option key={m.user_id} value={m.user_id}>
-                      {team.labels[m.user_id] ?? m.name}
-                    </option>
-                  ))}
-              </select>
+              <div className="flex gap-1.5">
+                <StageTagFilter
+                  knownTags={knownTags}
+                  stages={stageFilter}
+                  tags={tagFilter}
+                  onChange={(next) => {
+                    setSelected(null);
+                    setStageFilter(next.stages);
+                    setTagFilter(next.tags);
+                  }}
+                />
+                <select
+                  value={assigneeFilter}
+                  onChange={(e) => {
+                    setSelected(null);
+                    setAssigneeFilter(e.target.value);
+                    window.localStorage.setItem(ASSIGNEE_FILTER_KEY, e.target.value);
+                  }}
+                  aria-label="Filter by owner"
+                  className="min-w-0 flex-1 rounded-lg border border-gray-300/70 bg-white px-2 py-1.5 text-xs text-gray-700 dark:border-white/15 dark:bg-white/5 dark:text-gray-200"
+                >
+                  <option value="">Everyone</option>
+                  <option value="me">Mine</option>
+                  <option value="unassigned">Unassigned</option>
+                  {team.members
+                    .filter((m) => m.user_id !== team.meId)
+                    .map((m) => (
+                      <option key={m.user_id} value={m.user_id}>
+                        {team.labels[m.user_id] ?? m.name}
+                      </option>
+                    ))}
+                </select>
+              </div>
             </div>
             {error ? (
               <div className="p-4 text-sm text-red-600 dark:text-red-400">
@@ -1864,7 +1893,7 @@ export default function ConversationsInbox({
             ) : null}
             {!error && !loading && threads.length === 0 ? (
               <div className="p-4 text-sm text-gray-500">
-                {search || stageFilter || tagFilter.length || assigneeFilter
+                {search || stageFilter.length || tagFilter.length || assigneeFilter
                   ? 'No conversations match.'
                   : filter === 'all'
                     ? 'No conversations yet.'

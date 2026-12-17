@@ -2887,14 +2887,15 @@ class ApiClient {
   async getInstagramInboxThreads(params: {
     filter?: import('@/types/instagramInbox').InboxFilter;
     q?: string;
-    stage?: import('@/types/instagramInbox').InboxStage;
+    /** Several stages: a thread matches if it is in any of them. */
+    stage?: import('@/types/instagramInbox').InboxStage[];
     /** Several tags: a thread matches if it has any of them. */
     tag?: string[];
     assignee?: string;
     limit?: number;
     offset?: number;
   }) {
-    // Repeated keys (tag=a&tag=b), which FastAPI reads as a list; axios would send tag[]=a.
+    // Repeated keys (tag=a&tag=b, stage=a&stage=b), which FastAPI reads as lists; axios would send tag[]=a.
     const response = await this.client.get('/instagram-dm/inbox/threads', {
       params,
       paramsSerializer: { indexes: null },
