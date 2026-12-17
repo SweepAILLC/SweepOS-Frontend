@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useCallback, useEffect, useState } from 'react';
-import { apiClient, CallLibraryItem } from '@/lib/api';
+import { apiClient, CallLibraryItem, CallLibraryRep } from '@/lib/api';
 import { formatApiError } from '@/lib/apiError';
 import { useLoading } from '@/contexts/LoadingContext';
 import { APP_CALL_LIBRARY_SIDEBAR_WIDTH } from '@/components/ui/layoutConstants';
@@ -117,6 +117,43 @@ function formatClosedAmount(item: Pick<CallLibraryItem, 'deal_value_cents' | 'de
   }
   const suffix = item.deal_billing ? BILLING_SUFFIX[item.deal_billing] || '' : '';
   return `${body}${suffix}`;
+}
+
+
+const REP_BASIS: Record<CallLibraryRep['basis'], string> = {
+  deal: 'credited on the closed deal',
+  host: 'hosted the call',
+  dm_owner: 'owned the Instagram thread when the lead booked',
+};
+
+/** "Closer · Setter" line for a call; renders nothing when neither is known. */
+function CallReps({ item, className = '' }: { item: Pick<CallLibraryItem, 'closer' | 'setter'>; className?: string }) {
+  const parts = (
+    [
+      ['Closer', item.closer],
+      ['Setter', item.setter],
+    ] as const
+  ).filter(([, rep]) => rep);
+  if (!parts.length) return null;
+  return (
+    <p className={`flex flex-wrap gap-1 ${className}`}>
+      {parts.map(([label, rep]) => (
+        <span
+          key={label}
+          title={`${label}: ${rep!.name} (${REP_BASIS[rep!.basis]})`}
+          className={[
+            'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium',
+            label === 'Closer'
+              ? 'bg-violet-500/10 text-violet-700 dark:text-violet-300'
+              : 'bg-sky-500/10 text-sky-700 dark:text-sky-300',
+          ].join(' ')}
+        >
+          <span className="opacity-70">{label}</span>
+          <span className="truncate max-w-[9rem]">{rep!.name}</span>
+        </span>
+      ))}
+    </p>
+  );
 }
 
 function ClosedDealBadge({
@@ -483,6 +520,7 @@ export default function CallLibraryPanel() {
                               {item.client_name ? ` · ${item.client_name}` : ''}
                               {item.status !== 'complete' ? ` · ${item.status}` : ''}
                             </p>
+                            <CallReps item={item} />
                             {item.attendees?.length ? (
                               <p className="text-[11px] text-gray-500 dark:text-gray-500 truncate">
                                 {item.attendees
@@ -579,6 +617,7 @@ export default function CallLibraryPanel() {
                           {item.client_name ? ` · ${item.client_name}` : ''}
                           {item.status !== 'complete' ? ` · ${item.status}` : ''}
                         </p>
+                        <CallReps item={item} className="mt-1" />
                       </button>
                     </li>
                   );
@@ -669,6 +708,7 @@ export default function CallLibraryPanel() {
                         {selectedItem.client_name ? ` · ${selectedItem.client_name}` : ''}
                         {selectedItem.status !== 'complete' ? ` · ${selectedItem.status}` : ''}
                       </p>
+                      <CallReps item={selectedItem} className="mt-1.5" />
                     </div>
                     <div className="flex items-center gap-2">
                       {selectedItem.video_url ? (

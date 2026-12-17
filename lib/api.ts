@@ -927,6 +927,18 @@ export interface CallLibraryItem {
   attendees: CallLibraryAttendee[] | null;
   report: Record<string, unknown> | null;
   computed_at: string | null;
+  /** Who closed this call: the deal's credited closer, else the call's host. */
+  closer?: CallLibraryRep | null;
+  /** Who set this call: the client's credited setter (AI included), else the DM owner at booking. */
+  setter?: CallLibraryRep | null;
+}
+
+export interface CallLibraryRep {
+  user_id: string | null;
+  name: string;
+  ai: boolean;
+  /** deal = credit on a logged close; host = hosted the call; dm_owner = owned the Instagram thread when it booked. */
+  basis: 'deal' | 'host' | 'dm_owner';
 }
 
 export interface CallLibraryListResponse {

@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import {
   apiClient,
   type SalesDashboardRep,
@@ -147,6 +147,7 @@ function Profile({
   start,
   end,
   onSaved,
+  embedded = false,
 }: {
   p: SalesRepProfile;
   admin: boolean;
@@ -154,6 +155,8 @@ function Profile({
   start?: string;
   end: string;
   onSaved: () => void;
+  /** Inside an admin table row: no card frame and no name/payout header (the row shows them). */
+  embedded?: boolean;
 }) {
   const c = p.commission;
   const [editing, setEditing] = useState(false);
@@ -162,7 +165,8 @@ function Profile({
   const noRate = c.closer_pct == null && c.setter_pct == null;
 
   return (
-    <section className={card} aria-label={p.name}>
+    <section className={embedded ? 'px-1 pb-2' : card} aria-label={p.name}>
+      {embedded ? null : (
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
@@ -188,8 +192,9 @@ function Profile({
           ) : null}
         </div>
       </div>
+      )}
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+      <div className={`${embedded ? '' : 'mt-4 '}grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]`}>
         <div className="space-y-3">
           <h4 className="text-sm font-semibold text-gray-900 dark:text-gray-100">Cash attributed</h4>
           <div className="grid grid-cols-2 gap-3">
@@ -274,6 +279,120 @@ function Profile({
  * Rep Management: one profile per sales rep with the cash attributed to them, their commission
  * and, for closers, their scorecard. Admins see every rep and edit rates; members see themselves.
  */
+function RepTable({
+  profiles,
+  today,
+  start,
+  end,
+  onSaved,
+}: {
+  profiles: SalesRepProfile[];
+  today: string;
+  start?: string;
+  end: string;
+  onSaved: () => void;
+}) {
+  const [open, setOpen] = useState<Set<string>>(() => new Set());
+  const toggle = (id: string) =>
+    setOpen((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const th = 'px-3 py-2 text-left text-xs font-medium text-gray-500 dark:text-gray-400 whitespace-nowrap';
+  const thNum = `${th} text-right`;
+  const td = 'px-3 py-3 text-sm text-gray-900 dark:text-gray-100 whitespace-nowrap';
+  const tdNum = `${td} text-right tabular-nums`;
+
+  return (
+    <section className={`${card} p-0 overflow-x-auto`} aria-label="Sales reps">
+      <table className="min-w-full">
+        <thead className="border-b border-gray-200 dark:border-gray-700/70">
+          <tr>
+            <th className={th}>Rep</th>
+            <th className={thNum}>Cash as closer</th>
+            <th className={thNum}>Cash as setter</th>
+            <th className={thNum}>Payout</th>
+            <th className={thNum}>Sales calls</th>
+            <th className={thNum}>Close rate</th>
+            <th className={thNum}>Avg score</th>
+            <th className={th}>
+              <span className="sr-only">Details</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+          {profiles.map((p) => {
+            const c = p.commission;
+            const sc = p.scorecard;
+            const isOpen = open.has(p.rep_user_id);
+            return (
+              <Fragment key={p.rep_user_id}>
+                <tr
+                  onClick={() => toggle(p.rep_user_id)}
+                  className={`cursor-pointer hover:bg-gray-50 dark:hover:bg-white/5 ${
+                    isOpen ? 'bg-violet-500/5 dark:bg-violet-400/5' : ''
+                  }`}
+                >
+                  <td className={td}>
+                    <button
+                      type="button"
+                      aria-expanded={isOpen}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggle(p.rep_user_id);
+                      }}
+                      className="flex items-center gap-2 text-left"
+                    >
+                      <span className="font-semibold">{p.name}</span>
+                      {p.roles.map((r) => (
+                        <RoleChip key={r} role={r} />
+                      ))}
+                    </button>
+                    {p.email ? (
+                      <p className="text-[11px] text-gray-500 dark:text-gray-400 truncate max-w-[16rem]">{p.email}</p>
+                    ) : null}
+                  </td>
+                  <td className={tdNum}>
+                    {money(c.closer_cash_cents)}
+                    <span className="block text-[11px] text-gray-500 dark:text-gray-400">{pct(c.closer_pct)}</span>
+                  </td>
+                  <td className={tdNum}>
+                    {money(c.setter_cash_cents)}
+                    <span className="block text-[11px] text-gray-500 dark:text-gray-400">{pct(c.setter_pct)}</span>
+                  </td>
+                  <td className={`${tdNum} font-semibold`}>{money(c.payout_cents, true)}</td>
+                  <td className={tdNum}>{sc ? sc.sales_calls : '—'}</td>
+                  <td className={tdNum}>{sc?.close_rate == null ? '—' : `${Math.round(sc.close_rate * 100)}%`}</td>
+                  <td className={tdNum}>{sc ? <Score v={sc.avg_call_score} /> : '—'}</td>
+                  <td className={`${td} text-gray-400`} aria-hidden>
+                    <svg
+                      className={`h-4 w-4 transition-transform ${isOpen ? 'rotate-180' : ''}`}
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                    >
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                    </svg>
+                  </td>
+                </tr>
+                {isOpen ? (
+                  <tr>
+                    <td colSpan={8} className="px-3 pt-1 pb-3 bg-violet-500/5 dark:bg-violet-400/5">
+                      <Profile p={p} admin today={today} start={start} end={end} onSaved={onSaved} embedded />
+                    </td>
+                  </tr>
+                ) : null}
+              </Fragment>
+            );
+          })}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
 export default function RepManagement() {
   const { params, today } = useDateRange();
   const { start, end } = params;
@@ -345,6 +464,8 @@ export default function RepManagement() {
               No sales reps yet. A rep shows here once they set or close a deal, take an analyzed sales call, or get a
               commission rate.
             </div>
+          ) : admin ? (
+            <RepTable profiles={data.profiles} today={today} start={start} end={end} onSaved={() => void load()} />
           ) : (
             data.profiles.map((p) => (
               <Profile
