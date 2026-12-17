@@ -91,6 +91,8 @@ export interface InboxAttachment {
 export interface InboxThreadDetail {
   thread: InboxThread;
   messages: InboxMessage[];
+  /** Older messages exist: ask again with before=<first message id>. */
+  has_more?: boolean;
 }
 
 export interface InboxStats {

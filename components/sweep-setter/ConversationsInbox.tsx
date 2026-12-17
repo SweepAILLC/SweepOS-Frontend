@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { apiClient } from '@/lib/api';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import {
@@ -110,6 +110,34 @@ const MEDIA_LABEL: Record<string, string> = {
   media: 'Attachment',
 };
 
+/** The newest page from a poll, merged into what is open: older pages the user loaded stay,
+ * messages filled in since (repaired attachments) are replaced, new ones are added. */
+function mergeNewest(prev: InboxThreadDetail, page: InboxThreadDetail): InboxThreadDetail {
+  const fresh = new Map(page.messages.map((m) => [m.id, m]));
+  let changed = false;
+  const messages = prev.messages.map((m) => {
+    const f = fresh.get(m.id);
+    if (f && JSON.stringify(f) !== JSON.stringify(m)) {
+      changed = true;
+      return f;
+    }
+    return m;
+  });
+  const have = new Set(messages.map((m) => m.id));
+  for (const m of page.messages) {
+    if (!have.has(m.id)) {
+      messages.push(m);
+      changed = true;
+    }
+  }
+  if (!changed && JSON.stringify(prev.thread) === JSON.stringify({ ...prev.thread, ...page.thread })) return prev;
+  return {
+    thread: { ...prev.thread, ...page.thread },
+    messages,
+    has_more: prev.messages.length ? prev.has_more : page.has_more,
+  };
+}
+
 function previewText(t: InboxThread): string {
   if (t.last_message_preview) return t.last_message_preview;
   return (t.last_message_type && MEDIA_LABEL[t.last_message_type]) || 'Attachment';
@@ -130,8 +158,29 @@ function MediaAttachment({
   const [url, setUrl] = useState<string | null>(null);
   const [kind, setKind] = useState<string>('');
   const [failed, setFailed] = useState<string | null>(null);
+  // Fetched only once it scrolls near the screen: a long thread does not download every file.
+  const holder = useRef<HTMLDivElement | null>(null);
+  const [visible, setVisible] = useState(false);
 
   useEffect(() => {
+    const el = holder.current;
+    if (!el || visible) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      setVisible(true);
+      return;
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) setVisible(true);
+      },
+      { rootMargin: '300px' },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [visible]);
+
+  useEffect(() => {
+    if (!visible) return;
     let live = true;
     let objectUrl: string | null = null;
     apiClient
@@ -151,11 +200,17 @@ function MediaAttachment({
       live = false;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [threadId, messageId, a.index]);
+  }, [visible, threadId, messageId, a.index]);
 
   const label = MEDIA_LABEL[a.type] || 'Attachment';
   if (failed) return <p className="text-xs italic opacity-70">{label}: {failed}</p>;
-  if (!url) return <p className="text-xs italic opacity-70">Loading {label.toLowerCase()}…</p>;
+  if (!url) {
+    return (
+      <div ref={holder}>
+        <p className="text-xs italic opacity-70">Loading {label.toLowerCase()}…</p>
+      </div>
+    );
+  }
   if (kind.startsWith('image/')) {
     return (
       <a href={url} target="_blank" rel="noopener noreferrer" className="block">
@@ -793,6 +848,7 @@ function ThreadView({
   copilot,
   copilotOpen,
   onOpenCopilot,
+  onLoadOlder,
 }: {
   detail: InboxThreadDetail | null;
   loading: boolean;
@@ -804,18 +860,49 @@ function ThreadView({
   copilot: ThreadCopilotState;
   copilotOpen: boolean;
   onOpenCopilot: () => void;
+  onLoadOlder: () => Promise<void> | void;
 }) {
   const endRef = useRef<HTMLDivElement | null>(null);
-  const count = detail?.messages.length ?? 0;
+  const scroller = useRef<HTMLDivElement | null>(null);
+  const topRef = useRef<HTMLDivElement | null>(null);
+  const [olderLoading, setOlderLoading] = useState(false);
+  // Scroll height before older messages were added on top, to keep the view where it was.
+  const keepFrom = useRef<number | null>(null);
+  const lastId = detail?.messages[detail.messages.length - 1]?.id;
   // The reply draft belongs to the thread: switching threads starts a fresh one.
   const [draft, setDraft] = useState('');
   const threadId = detail?.thread.id;
   useEffect(() => {
     setDraft('');
   }, [threadId]);
+  // Jump to the newest message when a thread opens or a new message arrives (not when older load).
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'end' });
-  }, [count, detail?.thread.id]);
+  }, [lastId, threadId]);
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (el && keepFrom.current !== null) {
+      el.scrollTop += el.scrollHeight - keepFrom.current;
+      keepFrom.current = null;
+    }
+  }, [detail?.messages.length]);
+  const hasMore = !!detail?.has_more;
+  useEffect(() => {
+    const el = topRef.current;
+    if (!el || !hasMore || olderLoading || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return;
+        io.disconnect();
+        setOlderLoading(true);
+        keepFrom.current = scroller.current?.scrollHeight ?? null;
+        Promise.resolve(onLoadOlder()).finally(() => setOlderLoading(false));
+      },
+      { root: scroller.current, rootMargin: '200px' },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [hasMore, olderLoading, threadId, onLoadOlder]);
   if (loading && !detail) return <div className="p-6 text-sm text-gray-500">Loading conversation…</div>;
   if (!detail) return <div className="p-6 text-sm text-gray-500">Pick a conversation to read it.</div>;
   const t = detail.thread;
@@ -868,7 +955,26 @@ function ThreadView({
           pitchReady={copilot.data?.thread_id === t.id ? copilot.data.pitch_ready : t.pitch_ready}
         />
       </div>
-      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-4">
+      <div ref={scroller} className="min-h-0 flex-1 space-y-2 overflow-y-auto p-4">
+        {hasMore ? (
+          <div ref={topRef} className="py-1 text-center">
+            <button
+              type="button"
+              disabled={olderLoading}
+              onClick={() => {
+                setOlderLoading(true);
+                keepFrom.current = scroller.current?.scrollHeight ?? null;
+                Promise.resolve(onLoadOlder()).finally(() => setOlderLoading(false));
+              }}
+              className="text-xs font-medium text-violet-600 hover:underline disabled:opacity-50 dark:text-violet-300"
+            >
+              {olderLoading ? 'Loading earlier messages…' : 'Load earlier messages'}
+            </button>
+          </div>
+        ) : null}
+        {loading && !detail.messages.length ? (
+          <p className="text-center text-xs text-gray-500">Loading messages…</p>
+        ) : null}
         {detail.messages.map((m) => (
           <div key={m.id} className={`flex ${m.direction === 'outbound' ? 'justify-end' : 'justify-start'}`}>
             <div
@@ -892,7 +998,7 @@ function ThreadView({
               ) : !m.attachments.length ? (
                 <em className="text-xs opacity-70">
                   {m.message_type === 'unsupported'
-                    ? "Instagram doesn't share this type of message with apps. Open the chat in Instagram to see it."
+                    ? "Instagram didn't send this message's content (voice notes and some reels only come through live). Open the chat in Instagram to see it."
                     : `${(m.message_type && MEDIA_LABEL[m.message_type]) || 'Attachment'}${m.message_type === 'unavailable' ? ' (not available from Instagram)' : ''}`}
                 </em>
               ) : null}
@@ -938,6 +1044,33 @@ export default function ConversationsInbox({
   const [loading, setLoading] = useState(true);
   const [detailLoading, setDetailLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Threads opened this session, so going back to one is instant (then refreshed).
+  const detailCache = useRef(new Map<string, InboxThreadDetail>());
+  const threadsRef = useRef<InboxThread[]>([]);
+  threadsRef.current = threads;
+  useEffect(() => {
+    if (detail) detailCache.current.set(detail.thread.id, detail);
+  }, [detail]);
+
+  const loadOlder = useCallback(async () => {
+    const d = detail;
+    const first = d?.messages[0]?.id;
+    if (!d || !first || !d.has_more) return;
+    try {
+      const page = await apiClient.getInstagramInboxThread(d.thread.id, { before: first });
+      setDetail((prev) => {
+        if (!prev || prev.thread.id !== d.thread.id) return prev;
+        const have = new Set(prev.messages.map((m) => m.id));
+        return {
+          ...prev,
+          messages: [...page.messages.filter((m) => !have.has(m.id)), ...prev.messages],
+          has_more: page.has_more,
+        };
+      });
+    } catch {
+      /* the button stays; the next scroll or click tries again */
+    }
+  }, [detail]);
 
   useEffect(() => {
     apiClient
@@ -1150,6 +1283,10 @@ export default function ConversationsInbox({
         .catch(() => undefined);
     };
     setDetailLoading(true);
+    // Show the thread at once: what was loaded before, else its header from the list.
+    const cached = detailCache.current.get(selected);
+    const row = threadsRef.current.find((x) => x.id === selected);
+    setDetail(cached ?? (row ? { thread: row, messages: [], has_more: false } : null));
     apiClient
       .getInstagramInboxThread(selected)
       .then((d) => {
@@ -1173,10 +1310,7 @@ export default function ConversationsInbox({
           if (!live) return;
           setDetail((prev) => {
             if (!prev || prev.thread.id !== d.thread.id) return prev;
-            const before = prev.messages[prev.messages.length - 1]?.id;
-            const after = d.messages[d.messages.length - 1]?.id;
-            if (before === after && prev.messages.length === d.messages.length) return prev;
-            return { ...d, thread: { ...prev.thread, ...d.thread } };
+            return mergeNewest(prev, d);
           });
           markRead(d);
         })
@@ -1358,6 +1492,7 @@ export default function ConversationsInbox({
               copilot={copilot}
               copilotOpen={copilotVisible}
               onOpenCopilot={() => toggleCopilot(true)}
+              onLoadOlder={loadOlder}
             />
           </div>
           {copilotVisible && detail ? (

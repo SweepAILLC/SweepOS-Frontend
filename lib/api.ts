@@ -3001,8 +3001,10 @@ class ApiClient {
     return response.data as { tags: string[] };
   }
 
-  async getInstagramInboxThread(threadId: string) {
-    const response = await this.client.get(`/instagram-dm/inbox/threads/${encodeURIComponent(threadId)}`);
+  async getInstagramInboxThread(threadId: string, opts: { before?: string; limit?: number } = {}) {
+    const response = await this.client.get(`/instagram-dm/inbox/threads/${encodeURIComponent(threadId)}`, {
+      params: { before: opts.before, limit: opts.limit },
+    });
     return response.data as import('@/types/instagramInbox').InboxThreadDetail;
   }
 
