@@ -123,6 +123,7 @@ function formatClosedAmount(item: Pick<CallLibraryItem, 'deal_value_cents' | 'de
 const REP_BASIS: Record<CallLibraryRep['basis'], string> = {
   deal: 'credited on the closed deal',
   host: 'hosted the call',
+  audit: 'named as the salesperson in the call audit',
   dm_owner: 'owned the Instagram thread when the lead booked',
 };
 
