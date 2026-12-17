@@ -22,6 +22,8 @@ const PAGE = 50;
 const STATS_DAYS = 30;
 /** Background refresh of the open thread and of the list (new DMs arrive by webhook within seconds). */
 const THREAD_POLL_MS = 8_000;
+/** Width of the copilot column on wide screens, in px. */
+const COPILOT_WIDTH = 320;
 const LIST_POLL_MS = 20_000;
 /** The API returns at most 100 threads per request. */
 const MAX_POLL_ROWS = 100;
@@ -136,6 +138,84 @@ function mergeNewest(prev: InboxThreadDetail, page: InboxThreadDetail): InboxThr
     messages,
     has_more: prev.messages.length ? prev.has_more : page.has_more,
   };
+}
+
+/** Pick any number of tags; the list shows threads that have at least one of them. */
+function TagFilter({ known, value, onChange }: { known: string[]; value: string[]; onChange: (tags: string[]) => void }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => {
+      if (box.current && !box.current.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', esc);
+    };
+  }, [open]);
+  // Picked tags stay listed even when no thread on screen carries them any more.
+  const options = Array.from(new Set([...known, ...value])).sort((a, b) => a.localeCompare(b));
+  const toggle = (tag: string) => onChange(value.includes(tag) ? value.filter((t) => t !== tag) : [...value, tag]);
+  const label = !value.length ? 'All tags' : value.length === 1 ? value[0] : `${value.length} tags`;
+  return (
+    <div ref={box} className="relative shrink-0">
+      <button
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label="Filter by tags"
+        onClick={() => setOpen((o) => !o)}
+        className={`w-24 truncate rounded-lg border px-2 py-1.5 text-left text-xs ${
+          value.length
+            ? 'border-violet-400 bg-violet-500/10 text-violet-700 dark:border-violet-400/60 dark:text-violet-200'
+            : 'border-gray-300/70 bg-white text-gray-700 dark:border-white/15 dark:bg-white/5 dark:text-gray-200'
+        }`}
+      >
+        {label}
+      </button>
+      {open ? (
+        <div
+          role="listbox"
+          aria-multiselectable="true"
+          className="absolute right-0 z-20 mt-1 max-h-64 w-52 overflow-y-auto rounded-lg border border-gray-200 bg-white p-1 shadow-lg dark:border-white/10 dark:bg-gray-900"
+        >
+          {options.length ? (
+            options.map((tag) => (
+              <label
+                key={tag}
+                className="flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-xs text-gray-700 hover:bg-gray-500/10 dark:text-gray-200"
+              >
+                <input
+                  type="checkbox"
+                  checked={value.includes(tag)}
+                  onChange={() => toggle(tag)}
+                  className="h-3.5 w-3.5 accent-violet-600"
+                />
+                <span className="truncate">{tag}</span>
+              </label>
+            ))
+          ) : (
+            <p className="px-2 py-1.5 text-xs text-gray-500">No tags yet.</p>
+          )}
+          {value.length ? (
+            <button
+              type="button"
+              onClick={() => onChange([])}
+              className="mt-1 w-full rounded px-2 py-1 text-left text-xs font-medium text-violet-600 hover:bg-violet-500/10 dark:text-violet-300"
+            >
+              Clear tags
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
 }
 
 function previewText(t: InboxThread): string {
@@ -931,16 +1011,17 @@ function ThreadView({
                 Mark unread
               </button>
             ) : null}
+            <LeadToggle thread={t} onChange={onThreadChange} />
             {!copilotOpen ? (
               <button
                 type="button"
                 onClick={onOpenCopilot}
+                aria-label="Open the copilot"
                 className="rounded-md px-2 py-0.5 text-xs font-medium text-violet-600 hover:bg-violet-500/10 dark:text-violet-300"
               >
                 Copilot ⟨
               </button>
             ) : null}
-            <LeadToggle thread={t} onChange={onThreadChange} />
           </div>
         </div>
         <p className="text-xs text-gray-500">
@@ -1035,6 +1116,8 @@ export default function ConversationsInbox({
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState('');
   const [stageFilter, setStageFilter] = useState<InboxStage | ''>('');
+  const [tagFilter, setTagFilter] = useState<string[]>([]);
+  const tagKey = tagFilter.join('\u0001');
   const [knownTags, setKnownTags] = useState<string[]>([]);
   const [threads, setThreads] = useState<InboxThread[]>([]);
   const [total, setTotal] = useState(0);
@@ -1091,8 +1174,8 @@ export default function ConversationsInbox({
   }, [query]);
 
   // Latest list parameters, for the background poll (which must not restart on every change).
-  const listParams = useRef({ filter, search, stageFilter, count: 0 });
-  listParams.current = { filter, search, stageFilter, count: threads.length };
+  const listParams = useRef({ filter, search, stageFilter, tagFilter, tagKey, count: 0 });
+  listParams.current = { filter, search, stageFilter, tagFilter, tagKey, count: threads.length };
   const [syncing, setSyncing] = useState(false);
   const [syncNote, setSyncNote] = useState<string | null>(null);
 
@@ -1104,12 +1187,15 @@ export default function ConversationsInbox({
         filter: p.filter,
         q: p.search || undefined,
         stage: p.stageFilter || undefined,
+        tag: p.tagFilter.length ? p.tagFilter : undefined,
         limit: Math.min(MAX_POLL_ROWS, Math.max(PAGE, p.count)),
         offset: 0,
       });
       // Ignore a poll that raced a filter or search change.
       const now = listParams.current;
-      if (now.filter !== p.filter || now.search !== p.search || now.stageFilter !== p.stageFilter) return;
+      if (now.filter !== p.filter || now.search !== p.search || now.stageFilter !== p.stageFilter || now.tagKey !== p.tagKey) {
+        return;
+      }
       const fresh = new Set(page.items.map((t) => t.id));
       setThreads((prev) => [...page.items, ...prev.slice(page.items.length).filter((t) => !fresh.has(t.id))]);
       setTotal(page.total);
@@ -1146,13 +1232,15 @@ export default function ConversationsInbox({
     [pollList],
   );
 
-  const loadThreads = useCallback(async (f: InboxFilter, offset: number, q: string, stage: InboxStage | '') => {
+  const loadThreads = useCallback(
+    async (f: InboxFilter, offset: number, q: string, stage: InboxStage | '', tags: string[] = []) => {
     setLoading(true);
     try {
       const page = await apiClient.getInstagramInboxThreads({
         filter: f,
         q: q || undefined,
         stage: stage || undefined,
+        tag: tags.length ? tags : undefined,
         limit: PAGE,
         offset,
       });
@@ -1164,11 +1252,13 @@ export default function ConversationsInbox({
     } finally {
       setLoading(false);
     }
-  }, []);
+    },
+    [],
+  );
 
   useEffect(() => {
-    void loadThreads(filter, 0, search, stageFilter);
-  }, [filter, search, stageFilter, loadThreads]);
+    void loadThreads(filter, 0, search, stageFilter, tagKey ? tagKey.split('\u0001') : []);
+  }, [filter, search, stageFilter, tagKey, loadThreads]);
 
   const patchThread = useCallback((id: string, patch: Partial<InboxThread>) => {
     setThreads((prev) => prev.map((t) => (t.id === id ? { ...t, ...patch } : t)));
@@ -1216,6 +1306,7 @@ export default function ConversationsInbox({
   const wide = useMediaQuery('(min-width: 1280px)');
   const [overlayOpen, setOverlayOpen] = useState(false);
   const copilotVisible = wide ? copilotOpen : overlayOpen;
+  const copilotShown = copilotVisible && !!detail;
   const toggleCopilot = (open: boolean) => {
     if (!wide) {
       setOverlayOpen(open);
@@ -1415,9 +1506,13 @@ export default function ConversationsInbox({
         <div
           ref={gridRef}
           className={`glass-card relative grid overflow-hidden rounded-xl md:grid-cols-[minmax(260px,340px)_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)] ${
-            copilotVisible && detail && wide ? 'xl:grid-cols-[minmax(240px,300px)_minmax(0,1fr)_minmax(280px,340px)]' : ''
+            wide ? 'transition-[grid-template-columns] duration-300 ease-out motion-reduce:transition-none' : ''
           }`}
-          style={gridHeight ? { height: gridHeight } : { minHeight: 480 }}
+          style={{
+            ...(gridHeight ? { height: gridHeight } : { minHeight: 480 }),
+            // Wide screens: the copilot column slides open and shut (its width animates).
+            ...(wide ? { gridTemplateColumns: `minmax(240px,300px) minmax(0,1fr) ${copilotShown ? COPILOT_WIDTH : 0}px` } : {}),
+          }}
         >
           <div className="max-h-[60vh] min-h-0 overflow-y-auto border-b md:max-h-none md:border-b-0 md:border-r border-gray-200/60 dark:border-white/5">
             <div className="sticky top-0 z-10 flex gap-2 border-b border-gray-200/60 bg-white/95 p-2 backdrop-blur dark:border-white/5 dark:bg-gray-900/95">
@@ -1448,18 +1543,26 @@ export default function ConversationsInbox({
                   </option>
                 ))}
               </select>
+              <TagFilter
+                known={knownTags}
+                value={tagFilter}
+                onChange={(next) => {
+                  setSelected(null);
+                  setTagFilter(next);
+                }}
+              />
             </div>
             {error ? (
               <div className="p-4 text-sm text-red-600 dark:text-red-400">
                 {error}{' '}
-                <button type="button" className="underline" onClick={() => void loadThreads(filter, 0, search, stageFilter)}>
+                <button type="button" className="underline" onClick={() => void loadThreads(filter, 0, search, stageFilter, tagFilter)}>
                   Retry
                 </button>
               </div>
             ) : null}
             {!error && !loading && threads.length === 0 ? (
               <div className="p-4 text-sm text-gray-500">
-                {search || stageFilter
+                {search || stageFilter || tagFilter.length
                   ? 'No conversations match.'
                   : filter === 'all'
                     ? 'No conversations yet.'
@@ -1473,7 +1576,7 @@ export default function ConversationsInbox({
               <button
                 type="button"
                 disabled={loading}
-                onClick={() => void loadThreads(filter, threads.length, search, stageFilter)}
+                onClick={() => void loadThreads(filter, threads.length, search, stageFilter, tagFilter)}
                 className="w-full px-4 py-3 text-xs font-medium text-violet-600 hover:underline disabled:opacity-50"
               >
                 {loading ? 'Loading…' : 'Load more'}
@@ -1495,15 +1598,30 @@ export default function ConversationsInbox({
               onLoadOlder={loadOlder}
             />
           </div>
-          {copilotVisible && detail ? (
+          {detail ? (
+            // Kept mounted so it can slide; hidden (and out of the tab order) once shut.
             <div
+              aria-hidden={!copilotShown}
               className={
                 wide
-                  ? 'min-h-0 border-l border-gray-200/60 dark:border-white/5'
-                  : 'absolute inset-y-0 right-0 z-20 w-[340px] max-w-[92%] border-l border-gray-200/60 bg-white shadow-2xl dark:border-white/10 dark:bg-gray-900'
+                  ? `min-h-0 overflow-hidden ${copilotShown ? 'border-l border-gray-200/60 dark:border-white/5' : ''}`
+                  : `absolute inset-y-0 right-0 z-20 w-[340px] max-w-[92%] border-l border-gray-200/60 bg-white shadow-2xl transition-[transform,visibility] duration-300 ease-out motion-reduce:transition-none dark:border-white/10 dark:bg-gray-900 ${
+                      copilotShown ? 'visible translate-x-0' : 'invisible translate-x-full'
+                    }`
               }
             >
-              <CopilotPanel state={copilot} onOpenPlaybook={() => setPlaybookOpen(true)} onCollapse={() => toggleCopilot(false)} />
+              <div
+                className={
+                  wide
+                    ? `h-full transition-[transform,opacity,visibility] duration-300 ease-out motion-reduce:transition-none ${
+                        copilotShown ? 'visible translate-x-0 opacity-100' : 'invisible translate-x-8 opacity-0'
+                      }`
+                    : 'h-full'
+                }
+                style={wide ? { width: COPILOT_WIDTH } : undefined}
+              >
+                <CopilotPanel state={copilot} onOpenPlaybook={() => setPlaybookOpen(true)} onCollapse={() => toggleCopilot(false)} />
+              </div>
             </div>
           ) : null}
         </div>
