@@ -413,6 +413,40 @@ export interface InstagramStoryReport {
   capturing_since: string | null;
 }
 
+export interface StoryAttributionWeek {
+  week_start: string;
+  stories: number;
+  story_views: number;
+  story_replies: number;
+  organic_clients: number;
+  new_client_cash_cents: number;
+  in_progress: boolean;
+  before_capture: boolean;
+}
+
+export interface StoryAttribution {
+  window: { start: string; end: string; days: number };
+  capturing_since: string | null;
+  weeks: StoryAttributionWeek[];
+  totals: {
+    stories: number;
+    story_views: number;
+    story_replies: number;
+    organic_clients: number;
+    new_client_cash_cents: number;
+    stories_per_client: number | null;
+    story_views_per_client: number | null;
+  };
+  lag: {
+    stories: ContentAttributionLag | null;
+    story_views: ContentAttributionLag | null;
+    story_replies: ContentAttributionLag | null;
+    min_weeks: number;
+    min_clients: number;
+    weeks_measured: number;
+  };
+}
+
 export interface StripeConnectionStatus {
   connected: boolean;
   message?: string | null;
@@ -2608,6 +2642,12 @@ class ApiClient {
   async getInstagramStories(window: { start?: string; end: string; compare_start?: string; compare_end?: string }) {
     const response = await this.client.get('/instagram/stories', { params: window });
     return response.data as InstagramStoryReport;
+  }
+
+  /** Weekly stories, story views and replies next to organic clients (short ranges reach back to 28 days). */
+  async getStoryAttribution(window: { start?: string; end: string }) {
+    const response = await this.client.get('/instagram/story-attribution', { params: window });
+    return response.data as StoryAttribution;
   }
 
   /** A day count, or the shared date-range filter's `{ start?, end }` (short ranges reach back to 28 days). */

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { apiClient, InstagramStoryReport, InstagramStorySequence } from '@/lib/api';
 import { formatApiError } from '@/lib/apiError';
 import PageDateRange from '@/components/ui/PageDateRange';
+import StoriesToClientsCard from '@/components/marketing/StoriesToClientsCard';
 import { useDateRange } from '@/contexts/DateRangeContext';
 
 function fmtNum(n?: number | null): string {
@@ -208,6 +209,8 @@ export default function StoriesTab() {
               hint={`${fmtNum(s?.frames)} frames. Frames posted within ${report?.sequence_gap_hours ?? 3}h of each other form one sequence.`}
             />
           </div>
+
+          <StoriesToClientsCard range={params} />
 
           {report && report.sequences.length > 0 ? (
             <section className="space-y-2">
