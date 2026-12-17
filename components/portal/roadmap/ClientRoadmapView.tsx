@@ -96,8 +96,8 @@ const compactCount = (v: number) => new Intl.NumberFormat(undefined, { notation:
 type ContentBasis = ContentRateSource | 'mixed';
 const CONTENT_SOURCE_LABEL: Record<ContentBasis, string> = {
   coach: 'set by coach',
-  history: 'from your own posts and stories',
-  mixed: 'coach-set and from your own posts and stories',
+  history: 'from this account’s own content',
+  mixed: 'coach-set and from this account’s own content',
   starter: 'assumes every client is organic until the first client closes',
   none: 'expected numbers start after your first organic client',
   no_data: 'no data yet',
