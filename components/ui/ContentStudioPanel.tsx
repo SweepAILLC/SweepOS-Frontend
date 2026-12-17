@@ -248,9 +248,14 @@ export default function ContentStudioPanel() {
           onReanalyze={() => void handleReanalyze()}
           onToggleCompleted={toggleCompleted}
         />
+      ) : organicView === 'stories' ? (
+        // Its own range: rolling "Last N days" end yesterday, and stories are mostly about today.
+        <DateRangeProvider storageKey="marketing-intel-stories" defaultPreset="this_month" defaultCompare="previous_period">
+          <StoriesTab />
+        </DateRangeProvider>
       ) : (
         <DateRangeProvider storageKey="marketing-intel-organic" defaultPreset="last_90" defaultCompare="previous_period">
-          {organicView === 'stories' ? <StoriesTab /> : <PerformanceTab />}
+          <PerformanceTab />
         </DateRangeProvider>
       )}
     </div>
