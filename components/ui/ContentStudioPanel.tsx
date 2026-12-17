@@ -54,10 +54,10 @@ let lastBootstrap: ContentStudioBootstrap | null = null;
 export default function ContentStudioPanel() {
   const router = useRouter();
   const sub = parseSub(router.query.sub);
-  const organicView = parseOrganicView(router.query.view);
+  const organicView = parseOrganicView(router.query.show);
   const setOrganicView = (view: OrganicView) => {
-    const query = { ...router.query, view };
-    if (view === 'posts') delete (query as Record<string, unknown>).view;
+    const query = { ...router.query, show: view };
+    if (view === 'posts') delete (query as Record<string, unknown>).show;
     void router.replace({ pathname: router.pathname, query }, undefined, { shallow: true });
   };
   const [loading, setLoading] = useState(true);
