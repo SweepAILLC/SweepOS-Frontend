@@ -2887,13 +2887,15 @@ class ApiClient {
   async getInstagramInboxThreads(params: {
     filter?: import('@/types/instagramInbox').InboxFilter;
     q?: string;
-    stage?: import('@/types/instagramInbox').InboxStage;
+    /** Several stages: a thread matches if it is in any of them. */
+    stage?: import('@/types/instagramInbox').InboxStage[];
     /** Several tags: a thread matches if it has any of them. */
     tag?: string[];
+    assignee?: string;
     limit?: number;
     offset?: number;
   }) {
-    // Repeated keys (tag=a&tag=b), which FastAPI reads as a list; axios would send tag[]=a.
+    // Repeated keys (tag=a&tag=b, stage=a&stage=b), which FastAPI reads as lists; axios would send tag[]=a.
     const response = await this.client.get('/instagram-dm/inbox/threads', {
       params,
       paramsSerializer: { indexes: null },
@@ -2963,6 +2965,14 @@ class ApiClient {
 
   async setInstagramThreadStage(threadId: string, stage: import('@/types/instagramInbox').InboxStage) {
     const response = await this.client.put(`/instagram-dm/inbox/threads/${encodeURIComponent(threadId)}/stage`, { stage });
+    return response.data as import('@/types/instagramInbox').InboxThread;
+  }
+
+  /** Give a thread an owner (its setter) or clear it with null. Admins assign anyone; members claim or release their own. */
+  async setInstagramThreadAssignee(threadId: string, userId: string | null) {
+    const response = await this.client.put(`/instagram-dm/inbox/threads/${encodeURIComponent(threadId)}/assignee`, {
+      user_id: userId,
+    });
     return response.data as import('@/types/instagramInbox').InboxThread;
   }
 

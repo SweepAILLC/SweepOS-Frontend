@@ -35,7 +35,20 @@ export interface InboxThread {
   is_lead: boolean;
   /** Every stage of the DM copilot's awareness checklist is met. */
   pitch_ready?: boolean;
+  /** The teammate who owns (sets) this thread; null = unassigned. */
+  assignee_user_id?: string | null;
 }
+
+/** Who gets credit on the thread's pipeline card. */
+export interface InboxAttribution {
+  /** Owner when the lead booked (follows the owner until then). */
+  setter_user_id: string | null;
+  /** Close Survey closer, else the booked call's host. */
+  closer_user_id: string | null;
+}
+
+/** Assigned filter: everyone, the signed-in rep, nobody, or one teammate's user id. */
+export type InboxAssigneeFilter = '' | 'me' | 'unassigned' | string;
 
 export interface LeadToggleResult {
   thread: InboxThread;
@@ -93,6 +106,8 @@ export interface InboxThreadDetail {
   messages: InboxMessage[];
   /** Older messages exist: ask again with before=<first message id>. */
   has_more?: boolean;
+  /** Null until the thread has a pipeline card. */
+  attribution?: InboxAttribution | null;
 }
 
 export interface InboxStats {

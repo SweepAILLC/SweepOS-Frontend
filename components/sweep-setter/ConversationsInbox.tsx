@@ -5,6 +5,7 @@ import { apiClient } from '@/lib/api';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import {
   INBOX_STAGES,
+  type InboxAssigneeFilter,
   type InboxAttachment,
   type InboxFilter,
   type InboxStage,
@@ -15,6 +16,7 @@ import {
   type ThreadSource,
 } from '@/types/instagramInbox';
 import type { SweepSetterStatus } from '@/types/sweepSetter';
+import type { TeamMember } from '@/types/team';
 import { CopilotPanel, PlaybookDrawer, SuggestionChips, useThreadCopilot } from './ConversationCopilot';
 import type { ThreadCopilotState } from './ConversationCopilot';
 
@@ -27,6 +29,8 @@ const COPILOT_WIDTH = 320;
 const LIST_POLL_MS = 20_000;
 /** The API returns at most 100 threads per request. */
 const MAX_POLL_ROWS = 100;
+/** The owner filter is remembered per browser. */
+const ASSIGNEE_FILTER_KEY = 'ig-inbox-assignee-filter';
 
 const FILTERS: { key: InboxFilter; label: string }[] = [
   { key: 'all', label: 'All' },
@@ -141,7 +145,19 @@ function mergeNewest(prev: InboxThreadDetail, page: InboxThreadDetail): InboxThr
 }
 
 /** Pick any number of tags; the list shows threads that have at least one of them. */
-function TagFilter({ known, value, onChange }: { known: string[]; value: string[]; onChange: (tags: string[]) => void }) {
+/** One multiselect for pipeline stages and tags. A thread shows when it is in any ticked
+ * stage and has any ticked tag; with only stages (or only tags) ticked, that list alone. */
+function StageTagFilter({
+  knownTags,
+  stages,
+  tags,
+  onChange,
+}: {
+  knownTags: string[];
+  stages: InboxStage[];
+  tags: string[];
+  onChange: (next: { stages: InboxStage[]; tags: string[] }) => void;
+}) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -160,19 +176,27 @@ function TagFilter({ known, value, onChange }: { known: string[]; value: string[
     };
   }, [open]);
   // Picked tags stay listed even when no thread on screen carries them any more.
-  const options = Array.from(new Set([...known, ...value])).sort((a, b) => a.localeCompare(b));
-  const toggle = (tag: string) => onChange(value.includes(tag) ? value.filter((t) => t !== tag) : [...value, tag]);
-  const label = !value.length ? 'All tags' : value.length === 1 ? value[0] : `${value.length} tags`;
+  const tagOptions = Array.from(new Set([...knownTags, ...tags])).sort((a, b) => a.localeCompare(b));
+  const toggleStage = (key: InboxStage) =>
+    onChange({ stages: stages.includes(key) ? stages.filter((k) => k !== key) : [...stages, key], tags });
+  const toggleTag = (tag: string) =>
+    onChange({ stages, tags: tags.includes(tag) ? tags.filter((t) => t !== tag) : [...tags, tag] });
+  const picked = [...stages.map((k) => STAGE_LABEL[k]), ...tags];
+  const label = !picked.length ? 'All stages & tags' : picked.length === 1 ? picked[0] : `${picked.length} filters`;
+  const heading = 'px-2 pb-0.5 pt-1.5 text-[10px] font-semibold uppercase tracking-wide text-gray-400';
+  const row =
+    'flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-xs text-gray-700 hover:bg-gray-500/10 dark:text-gray-200';
   return (
-    <div ref={box} className="relative shrink-0">
+    <div ref={box} className="relative min-w-0 flex-1">
       <button
         type="button"
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-label="Filter by tags"
+        aria-label="Filter by stages and tags"
+        title={picked.length > 1 ? picked.join(', ') : undefined}
         onClick={() => setOpen((o) => !o)}
-        className={`w-24 truncate rounded-lg border px-2 py-1.5 text-left text-xs ${
-          value.length
+        className={`w-full truncate rounded-lg border px-2 py-1.5 text-left text-xs ${
+          picked.length
             ? 'border-violet-400 bg-violet-500/10 text-violet-700 dark:border-violet-400/60 dark:text-violet-200'
             : 'border-gray-300/70 bg-white text-gray-700 dark:border-white/15 dark:bg-white/5 dark:text-gray-200'
         }`}
@@ -183,33 +207,46 @@ function TagFilter({ known, value, onChange }: { known: string[]; value: string[
         <div
           role="listbox"
           aria-multiselectable="true"
-          className="absolute right-0 z-20 mt-1 max-h-64 w-52 overflow-y-auto rounded-lg border border-gray-200 bg-white p-1 shadow-lg dark:border-white/10 dark:bg-gray-900"
+          className="absolute left-0 z-20 mt-1 max-h-72 w-56 overflow-y-auto rounded-lg border border-gray-200 bg-white p-1 shadow-lg dark:border-white/10 dark:bg-gray-900"
         >
-          {options.length ? (
-            options.map((tag) => (
-              <label
-                key={tag}
-                className="flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-xs text-gray-700 hover:bg-gray-500/10 dark:text-gray-200"
-              >
+          <p className={heading}>Stages</p>
+          {INBOX_STAGES.map((s) => (
+            <label key={s.key} className={row}>
+              <input
+                type="checkbox"
+                checked={stages.includes(s.key)}
+                onChange={() => toggleStage(s.key)}
+                className="h-3.5 w-3.5 accent-violet-600"
+              />
+              <span className="truncate">{s.label}</span>
+            </label>
+          ))}
+          <p className={heading}>Tags</p>
+          {tagOptions.length ? (
+            tagOptions.map((tag) => (
+              <label key={tag} className={row}>
                 <input
                   type="checkbox"
-                  checked={value.includes(tag)}
-                  onChange={() => toggle(tag)}
+                  checked={tags.includes(tag)}
+                  onChange={() => toggleTag(tag)}
                   className="h-3.5 w-3.5 accent-violet-600"
                 />
                 <span className="truncate">{tag}</span>
               </label>
             ))
           ) : (
-            <p className="px-2 py-1.5 text-xs text-gray-500">No tags yet.</p>
+            <p className="px-2 py-1 text-xs text-gray-500">No tags yet.</p>
           )}
-          {value.length ? (
+          {stages.length && tags.length ? (
+            <p className="px-2 pt-1.5 text-[11px] text-gray-500">In any ticked stage and with any ticked tag.</p>
+          ) : null}
+          {picked.length ? (
             <button
               type="button"
-              onClick={() => onChange([])}
+              onClick={() => onChange({ stages: [], tags: [] })}
               className="mt-1 w-full rounded px-2 py-1 text-left text-xs font-medium text-violet-600 hover:bg-violet-500/10 dark:text-violet-300"
             >
-              Clear tags
+              Clear all
             </button>
           ) : null}
         </div>
@@ -511,7 +548,212 @@ function SetterBanner({
   );
 }
 
-function ThreadRow({ t, active, onOpen }: { t: InboxThread; active: boolean; onOpen: () => void }) {
+/** The org's members, who is signed in, and whether they can assign anyone (admin/owner). */
+interface InboxTeam {
+  members: TeamMember[];
+  byId: Record<string, TeamMember>;
+  /** Display name, with the email added when two members share a name. */
+  labels: Record<string, string>;
+  meId: string | null;
+  isAdmin: boolean;
+}
+
+const EMPTY_TEAM: InboxTeam = { members: [], byId: {}, labels: {}, meId: null, isAdmin: false };
+
+function memberLabels(members: TeamMember[]): Record<string, string> {
+  const counts: Record<string, number> = {};
+  for (const m of members) counts[m.name] = (counts[m.name] ?? 0) + 1;
+  return Object.fromEntries(
+    members.map((m) => [m.user_id, counts[m.name] > 1 && m.email ? `${m.name} (${m.email})` : m.name]),
+  );
+}
+
+function initials(full: string): string {
+  const parts = full.replace(/@.*/, '').split(/[\s._-]+/).filter(Boolean);
+  return ((parts[0]?.[0] ?? '?') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
+}
+
+function firstName(full: string): string {
+  return full.replace(/@.*/, '').split(/\s+/)[0] || full;
+}
+
+const AVATAR_CLASSES = [
+  'bg-violet-500/15 text-violet-700 dark:text-violet-300',
+  'bg-sky-500/15 text-sky-700 dark:text-sky-300',
+  'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
+  'bg-amber-500/15 text-amber-700 dark:text-amber-300',
+  'bg-rose-500/15 text-rose-700 dark:text-rose-300',
+  'bg-teal-500/15 text-teal-700 dark:text-teal-300',
+];
+
+function avatarClass(id: string): string {
+  let h = 0;
+  for (let i = 0; i < id.length; i += 1) h = (h * 31 + id.charCodeAt(i)) >>> 0;
+  return AVATAR_CLASSES[h % AVATAR_CLASSES.length];
+}
+
+function Avatar({ member, size = 'sm' }: { member: TeamMember; size?: 'xs' | 'sm' }) {
+  return (
+    <span
+      aria-hidden
+      className={`inline-flex shrink-0 items-center justify-center rounded-full font-semibold ${avatarClass(member.user_id)} ${
+        size === 'xs' ? 'h-4 w-4 text-[8px]' : 'h-5 w-5 text-[9px]'
+      }`}
+    >
+      {initials(member.name)}
+    </span>
+  );
+}
+
+/** Thread owner (its setter): one chip in the header with a team picker, never a tag. */
+function OwnerChip({
+  thread,
+  team,
+  onChange,
+}: {
+  thread: InboxThread;
+  team: InboxTeam;
+  onChange: (patch: Partial<InboxThread>) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const boxRef = useRef<HTMLDivElement | null>(null);
+  const ownerId = thread.assignee_user_id ?? null;
+  const owner = ownerId ? team.byId[ownerId] : undefined;
+  const mine = !!ownerId && ownerId === team.meId;
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (boxRef.current && !boxRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    setOpen(false);
+    setError(null);
+  }, [thread.id]);
+
+  const assign = async (userId: string | null) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const t = await apiClient.setInstagramThreadAssignee(thread.id, userId);
+      onChange({ assignee_user_id: t.assignee_user_id ?? null });
+      setOpen(false);
+    } catch (e) {
+      setError(apiError(e, 'Could not change the owner.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const me = team.meId ? team.byId[team.meId] : undefined;
+  const others = team.members.filter((m) => m.user_id !== team.meId);
+  const optionClass =
+    'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-gray-700 hover:bg-gray-500/10 disabled:opacity-50 dark:text-gray-200';
+  return (
+    <div ref={boxRef} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        title={
+          owner
+            ? `Owned by ${team.labels[owner.user_id] ?? owner.name}: credited as setter if this lead books`
+            : 'Give this conversation an owner'
+        }
+        className={`inline-flex items-center gap-1.5 rounded-full py-0.5 pr-2 text-xs font-medium transition-colors ${
+          owner
+            ? 'bg-gray-500/5 pl-0.5 text-gray-700 hover:bg-gray-500/10 dark:text-gray-200'
+            : 'border border-dashed border-gray-300 pl-2 text-gray-500 hover:border-violet-400 hover:text-violet-700 dark:border-white/20 dark:text-gray-400'
+        }`}
+      >
+        {owner ? <Avatar member={owner} /> : null}
+        {owner ? (mine ? 'You' : firstName(owner.name)) : ownerId ? 'Former member' : 'Assign'}
+      </button>
+      {open ? (
+        <div
+          role="listbox"
+          aria-label="Conversation owner"
+          className="absolute right-0 top-full z-30 mt-1 w-56 rounded-lg border border-gray-200 bg-white p-1 shadow-xl dark:border-white/10 dark:bg-gray-900"
+        >
+          <p className="px-2 pb-1 pt-1.5 text-[10px] font-semibold uppercase tracking-wide text-gray-400">Owner (setter)</p>
+          {team.isAdmin ? (
+            <>
+              <div className="max-h-56 overflow-y-auto">
+                {[...(me ? [me] : []), ...others].map((m) => (
+                  <button
+                    key={m.user_id}
+                    type="button"
+                    disabled={busy}
+                    title={team.labels[m.user_id] ?? m.name}
+                    onClick={() => void assign(m.user_id)}
+                    className={optionClass}
+                  >
+                    <Avatar member={m} />
+                    <span className="min-w-0 flex-1 truncate">
+                      {team.labels[m.user_id] ?? m.name}
+                      {m.user_id === team.meId ? ' (you)' : ''}
+                    </span>
+                    {m.user_id === ownerId ? <span aria-label="current owner">✓</span> : null}
+                  </button>
+                ))}
+              </div>
+              {ownerId ? (
+                <button type="button" disabled={busy} onClick={() => void assign(null)} className={`${optionClass} text-gray-500`}>
+                  Unassign
+                </button>
+              ) : null}
+            </>
+          ) : !ownerId ? (
+            <button
+              type="button"
+              disabled={busy || !team.meId}
+              onClick={() => team.meId && void assign(team.meId)}
+              className={optionClass}
+            >
+              {me ? <Avatar member={me} /> : null} Assign to me
+            </button>
+          ) : mine ? (
+            <button type="button" disabled={busy} onClick={() => void assign(null)} className={optionClass}>
+              Unassign me
+            </button>
+          ) : (
+            <p className="px-2 py-1.5 text-xs text-gray-500">
+              {owner ? `${owner.name} owns this conversation.` : 'A teammate owns this conversation.'} Ask an admin to
+              reassign it.
+            </p>
+          )}
+          {error ? <p className="px-2 py-1 text-[11px] text-red-600 dark:text-red-400">{error}</p> : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function ThreadRow({
+  t,
+  active,
+  onOpen,
+  owner,
+}: {
+  t: InboxThread;
+  active: boolean;
+  onOpen: () => void;
+  owner?: TeamMember;
+}) {
   const state = replyState(t);
   const left = t.awaiting_reply && t.is_lead ? windowLeft(t.window_closes_at) : null;
   const unread = state === 'unread';
@@ -537,8 +779,15 @@ function ThreadRow({ t, active, onOpen }: { t: InboxThread; active: boolean; onO
             {name(t)}
           </span>
         </span>
-        <span className={`shrink-0 text-xs ${unread ? 'font-semibold text-sky-600 dark:text-sky-400' : 'text-gray-500'}`}>
-          {ago(t.last_message_at)}
+        <span className="flex shrink-0 items-center gap-1.5">
+          {owner ? (
+            <span title={`Owner: ${owner.name}`}>
+              <Avatar member={owner} size="xs" />
+            </span>
+          ) : null}
+          <span className={`text-xs ${unread ? 'font-semibold text-sky-600 dark:text-sky-400' : 'text-gray-500'}`}>
+            {ago(t.last_message_at)}
+          </span>
         </span>
       </div>
       <p
@@ -635,27 +884,28 @@ function ThreadTags({
   const quickTags = DEFAULT_TAGS.filter((d) => !thread.tags.some((t) => t.toLowerCase() === d.toLowerCase()));
   return (
     <div className="mt-2 space-y-2">
-      {thread.is_lead ? (
       <div className="flex flex-wrap items-center gap-1.5">
-        {INBOX_STAGES.map((s) => (
-          <button
-            key={s.key}
-            type="button"
+        {thread.is_lead ? (
+          <select
+            value={thread.stage ?? ''}
             disabled={busy}
-            onClick={() => void setStage(s.key)}
-            title={`Move to the ${s.column} column in Pipeline`}
-            className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition-colors disabled:opacity-60 ${
-              thread.stage === s.key
-                ? `${STAGE_CLASS[s.key]} ring-1 ring-current`
-                : 'bg-gray-500/5 text-gray-500 hover:bg-gray-500/10 dark:text-gray-400'
+            onChange={(e) => {
+              if (e.target.value) void setStage(e.target.value as InboxStage);
+            }}
+            aria-label="Pipeline stage"
+            title={stageColumn ? `In Pipeline: ${stageColumn}` : 'Put this lead in a Pipeline column'}
+            className={`cursor-pointer rounded-full border-0 py-0.5 pl-2.5 pr-7 text-[11px] font-semibold focus:ring-1 focus:ring-violet-500 disabled:opacity-60 ${
+              thread.stage ? STAGE_CLASS[thread.stage] : 'bg-gray-500/10 text-gray-600 dark:text-gray-300'
             }`}
           >
-            {s.label}
-          </button>
-        ))}
-      </div>
-      ) : null}
-      <div className="flex flex-wrap items-center gap-1.5">
+            {!thread.stage ? <option value="">Set stage</option> : null}
+            {INBOX_STAGES.map((s) => (
+              <option key={s.key} value={s.key}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+        ) : null}
         {thread.tags.map((tag) => (
           <span
             key={tag}
@@ -715,7 +965,6 @@ function ThreadTags({
           ))}
         </datalist>
       </div>
-      {stageColumn && thread.is_lead ? <p className="text-[11px] text-gray-500">In Pipeline: {stageColumn}</p> : null}
       {error ? <p className="text-[11px] text-red-600 dark:text-red-400">{error}</p> : null}
     </div>
   );
@@ -929,6 +1178,7 @@ function ThreadView({
   copilotOpen,
   onOpenCopilot,
   onLoadOlder,
+  team,
 }: {
   detail: InboxThreadDetail | null;
   loading: boolean;
@@ -941,6 +1191,7 @@ function ThreadView({
   copilotOpen: boolean;
   onOpenCopilot: () => void;
   onLoadOlder: () => Promise<void> | void;
+  team: InboxTeam;
 }) {
   const endRef = useRef<HTMLDivElement | null>(null);
   const scroller = useRef<HTMLDivElement | null>(null);
@@ -1011,6 +1262,7 @@ function ThreadView({
                 Mark unread
               </button>
             ) : null}
+            {t.is_lead ? <OwnerChip thread={t} team={team} onChange={onThreadChange} /> : null}
             <LeadToggle thread={t} onChange={onThreadChange} />
             {!copilotOpen ? (
               <button
@@ -1028,6 +1280,7 @@ function ThreadView({
           {t.source_type ? STARTED_FROM[t.source_type] : ''}
           {t.source_type === 'ad' && t.ad_id ? ` (ad ${t.ad_id})` : ''}
           {t.message_count ? ` · ${t.message_count} messages` : ''}
+          {detail.attribution ? <AttributionText attribution={detail.attribution} team={team} /> : null}
         </p>
         <ThreadTags
           thread={t}
@@ -1104,6 +1357,32 @@ function ThreadView({
   );
 }
 
+/** " · Setter Ana · Closer Ben" on threads with a pipeline card. */
+function AttributionText({
+  attribution,
+  team,
+}: {
+  attribution: NonNullable<InboxThreadDetail['attribution']>;
+  team: InboxTeam;
+}) {
+  const short = (id: string | null) => (id ? (team.byId[id]?.name ?? 'Former member') : null);
+  const full = (id: string | null) => (id ? (team.labels[id] ?? 'Former member') : '');
+  const setter = short(attribution.setter_user_id);
+  const closer = short(attribution.closer_user_id);
+  if (!setter && !closer) return null;
+  const why = "Setter: owner when the lead booked. Closer: from the Close Survey, else the booked call's host.";
+  return (
+    <span
+      title={[setter ? `Setter: ${full(attribution.setter_user_id)}` : '', closer ? `Closer: ${full(attribution.closer_user_id)}` : '', why]
+        .filter(Boolean)
+        .join('\n')}
+    >
+      {setter ? ` · Setter ${setter}` : ''}
+      {closer ? ` · Closer ${closer}` : ''}
+    </span>
+  );
+}
+
 export default function ConversationsInbox({
   setter,
   onOpenSetter,
@@ -1115,9 +1394,12 @@ export default function ConversationsInbox({
   const [filter, setFilter] = useState<InboxFilter>('all');
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState('');
-  const [stageFilter, setStageFilter] = useState<InboxStage | ''>('');
+  const [stageFilter, setStageFilter] = useState<InboxStage[]>([]);
+  const stageKey = stageFilter.join('\u0001');
   const [tagFilter, setTagFilter] = useState<string[]>([]);
   const tagKey = tagFilter.join('\u0001');
+  const [assigneeFilter, setAssigneeFilter] = useState<InboxAssigneeFilter>('');
+  const [team, setTeam] = useState<InboxTeam>(EMPTY_TEAM);
   const [knownTags, setKnownTags] = useState<string[]>([]);
   const [threads, setThreads] = useState<InboxThread[]>([]);
   const [total, setTotal] = useState(0);
@@ -1165,6 +1447,16 @@ export default function ConversationsInbox({
       .getInstagramInboxTags()
       .then((r) => setKnownTags(Array.from(new Set([...DEFAULT_TAGS, ...r.tags]))))
       .catch(() => setKnownTags(DEFAULT_TAGS));
+    const saved = window.localStorage.getItem(ASSIGNEE_FILTER_KEY);
+    if (saved) setAssigneeFilter(saved);
+    Promise.all([apiClient.getTeamMembers(), apiClient.getCurrentUser()])
+      .then(([members, me]) => {
+        const meId = (me as { id?: string | null } | null)?.id ? String((me as { id: string }).id) : null;
+        const byId = Object.fromEntries(members.map((m) => [m.user_id, m]));
+        const role = meId ? byId[meId]?.access_role : undefined;
+        setTeam({ members, byId, labels: memberLabels(members), meId, isAdmin: role === 'admin' || role === 'owner' });
+      })
+      .catch(() => setTeam(EMPTY_TEAM));
   }, []);
 
   // Search as the user types, without a request per keystroke.
@@ -1174,8 +1466,8 @@ export default function ConversationsInbox({
   }, [query]);
 
   // Latest list parameters, for the background poll (which must not restart on every change).
-  const listParams = useRef({ filter, search, stageFilter, tagFilter, tagKey, count: 0 });
-  listParams.current = { filter, search, stageFilter, tagFilter, tagKey, count: threads.length };
+  const listParams = useRef({ filter, search, stageFilter, stageKey, tagFilter, tagKey, assigneeFilter, count: 0 });
+  listParams.current = { filter, search, stageFilter, stageKey, tagFilter, tagKey, assigneeFilter, count: threads.length };
   const [syncing, setSyncing] = useState(false);
   const [syncNote, setSyncNote] = useState<string | null>(null);
 
@@ -1186,16 +1478,21 @@ export default function ConversationsInbox({
       const page = await apiClient.getInstagramInboxThreads({
         filter: p.filter,
         q: p.search || undefined,
-        stage: p.stageFilter || undefined,
+        stage: p.stageFilter.length ? p.stageFilter : undefined,
         tag: p.tagFilter.length ? p.tagFilter : undefined,
+        assignee: p.assigneeFilter || undefined,
         limit: Math.min(MAX_POLL_ROWS, Math.max(PAGE, p.count)),
         offset: 0,
       });
       // Ignore a poll that raced a filter or search change.
       const now = listParams.current;
-      if (now.filter !== p.filter || now.search !== p.search || now.stageFilter !== p.stageFilter || now.tagKey !== p.tagKey) {
-        return;
-      }
+      const changed =
+        now.filter !== p.filter ||
+        now.search !== p.search ||
+        now.stageKey !== p.stageKey ||
+        now.tagKey !== p.tagKey ||
+        now.assigneeFilter !== p.assigneeFilter;
+      if (changed) return;
       const fresh = new Set(page.items.map((t) => t.id));
       setThreads((prev) => [...page.items, ...prev.slice(page.items.length).filter((t) => !fresh.has(t.id))]);
       setTotal(page.total);
@@ -1233,14 +1530,22 @@ export default function ConversationsInbox({
   );
 
   const loadThreads = useCallback(
-    async (f: InboxFilter, offset: number, q: string, stage: InboxStage | '', tags: string[] = []) => {
+    async (
+      f: InboxFilter,
+      offset: number,
+      q: string,
+      stages: InboxStage[] = [],
+      tags: string[] = [],
+      assignee: InboxAssigneeFilter = '',
+    ) => {
     setLoading(true);
     try {
       const page = await apiClient.getInstagramInboxThreads({
         filter: f,
         q: q || undefined,
-        stage: stage || undefined,
+        stage: stages.length ? stages : undefined,
         tag: tags.length ? tags : undefined,
+        assignee: assignee || undefined,
         limit: PAGE,
         offset,
       });
@@ -1257,8 +1562,25 @@ export default function ConversationsInbox({
   );
 
   useEffect(() => {
-    void loadThreads(filter, 0, search, stageFilter, tagKey ? tagKey.split('\u0001') : []);
-  }, [filter, search, stageFilter, tagKey, loadThreads]);
+    void loadThreads(
+      filter,
+      0,
+      search,
+      stageKey ? (stageKey.split('\u0001') as InboxStage[]) : [],
+      tagKey ? tagKey.split('\u0001') : [],
+      assigneeFilter,
+    );
+  }, [filter, search, stageKey, tagKey, assigneeFilter, loadThreads]);
+
+  /** Setter/closer credit can move when the owner or the stage changes. */
+  const refreshAttribution = useCallback((id: string) => {
+    apiClient
+      .getInstagramInboxThread(id)
+      .then((d) =>
+        setDetail((prev) => (prev && prev.thread.id === id ? { ...prev, attribution: d.attribution ?? null } : prev)),
+      )
+      .catch(() => undefined);
+  }, []);
 
   const patchThread = useCallback((id: string, patch: Partial<InboxThread>) => {
     setThreads((prev) => prev.map((t) => (t.id === id ? { ...t, ...patch } : t)));
@@ -1515,7 +1837,7 @@ export default function ConversationsInbox({
           }}
         >
           <div className="max-h-[60vh] min-h-0 overflow-y-auto border-b md:max-h-none md:border-b-0 md:border-r border-gray-200/60 dark:border-white/5">
-            <div className="sticky top-0 z-10 flex gap-2 border-b border-gray-200/60 bg-white/95 p-2 backdrop-blur dark:border-white/5 dark:bg-gray-900/95">
+            <div className="sticky top-0 z-10 space-y-1.5 border-b border-gray-200/60 bg-white/95 p-2 backdrop-blur dark:border-white/5 dark:bg-gray-900/95">
               <input
                 type="search"
                 value={query}
@@ -1525,44 +1847,53 @@ export default function ConversationsInbox({
                 }}
                 placeholder="Search name, tag or message"
                 aria-label="Search conversations"
-                className="min-w-0 flex-1 rounded-lg border border-gray-300/70 bg-white px-3 py-1.5 text-xs text-gray-900 focus:border-violet-500 focus:outline-none dark:border-white/15 dark:bg-white/5 dark:text-gray-100"
+                className="w-full rounded-lg border border-gray-300/70 bg-white px-3 py-1.5 text-xs text-gray-900 focus:border-violet-500 focus:outline-none dark:border-white/15 dark:bg-white/5 dark:text-gray-100"
               />
-              <select
-                value={stageFilter}
-                onChange={(e) => {
-                  setSelected(null);
-                  setStageFilter(e.target.value as InboxStage | '');
-                }}
-                aria-label="Filter by stage"
-                className="w-28 shrink-0 rounded-lg border border-gray-300/70 bg-white px-2 py-1.5 text-xs text-gray-700 dark:border-white/15 dark:bg-white/5 dark:text-gray-200"
-              >
-                <option value="">All stages</option>
-                {INBOX_STAGES.map((s) => (
-                  <option key={s.key} value={s.key}>
-                    {s.label}
-                  </option>
-                ))}
-              </select>
-              <TagFilter
-                known={knownTags}
-                value={tagFilter}
-                onChange={(next) => {
-                  setSelected(null);
-                  setTagFilter(next);
-                }}
-              />
+              <div className="flex gap-1.5">
+                <StageTagFilter
+                  knownTags={knownTags}
+                  stages={stageFilter}
+                  tags={tagFilter}
+                  onChange={(next) => {
+                    setSelected(null);
+                    setStageFilter(next.stages);
+                    setTagFilter(next.tags);
+                  }}
+                />
+                <select
+                  value={assigneeFilter}
+                  onChange={(e) => {
+                    setSelected(null);
+                    setAssigneeFilter(e.target.value);
+                    window.localStorage.setItem(ASSIGNEE_FILTER_KEY, e.target.value);
+                  }}
+                  aria-label="Filter by owner"
+                  className="min-w-0 flex-1 rounded-lg border border-gray-300/70 bg-white px-2 py-1.5 text-xs text-gray-700 dark:border-white/15 dark:bg-white/5 dark:text-gray-200"
+                >
+                  <option value="">Everyone</option>
+                  <option value="me">Mine</option>
+                  <option value="unassigned">Unassigned</option>
+                  {team.members
+                    .filter((m) => m.user_id !== team.meId)
+                    .map((m) => (
+                      <option key={m.user_id} value={m.user_id}>
+                        {team.labels[m.user_id] ?? m.name}
+                      </option>
+                    ))}
+                </select>
+              </div>
             </div>
             {error ? (
               <div className="p-4 text-sm text-red-600 dark:text-red-400">
                 {error}{' '}
-                <button type="button" className="underline" onClick={() => void loadThreads(filter, 0, search, stageFilter, tagFilter)}>
+                <button type="button" className="underline" onClick={() => void loadThreads(filter, 0, search, stageFilter, tagFilter, assigneeFilter)}>
                   Retry
                 </button>
               </div>
             ) : null}
             {!error && !loading && threads.length === 0 ? (
               <div className="p-4 text-sm text-gray-500">
-                {search || stageFilter || tagFilter.length
+                {search || stageFilter.length || tagFilter.length || assigneeFilter
                   ? 'No conversations match.'
                   : filter === 'all'
                     ? 'No conversations yet.'
@@ -1570,13 +1901,19 @@ export default function ConversationsInbox({
               </div>
             ) : null}
             {threads.map((t) => (
-              <ThreadRow key={t.id} t={t} active={t.id === selected} onOpen={() => setSelected(t.id)} />
+              <ThreadRow
+                key={t.id}
+                t={t}
+                active={t.id === selected}
+                onOpen={() => setSelected(t.id)}
+                owner={t.assignee_user_id ? team.byId[t.assignee_user_id] : undefined}
+              />
             ))}
             {threads.length < total ? (
               <button
                 type="button"
                 disabled={loading}
-                onClick={() => void loadThreads(filter, threads.length, search, stageFilter, tagFilter)}
+                onClick={() => void loadThreads(filter, threads.length, search, stageFilter, tagFilter, assigneeFilter)}
                 className="w-full px-4 py-3 text-xs font-medium text-violet-600 hover:underline disabled:opacity-50"
               >
                 {loading ? 'Loading…' : 'Load more'}
@@ -1589,7 +1926,14 @@ export default function ConversationsInbox({
               loading={detailLoading}
               knownTags={knownTags}
               setterLive={setterLive}
-              onThreadChange={(patch) => detail && patchThread(detail.thread.id, patch)}
+              onThreadChange={(patch) => {
+                if (!detail) return;
+                patchThread(detail.thread.id, patch);
+                if ('assignee_user_id' in patch || 'stage' in patch || 'is_lead' in patch) {
+                  refreshAttribution(detail.thread.id);
+                }
+              }}
+              team={team}
               onSent={onSent}
               onMarkUnread={markUnread}
               copilot={copilot}
