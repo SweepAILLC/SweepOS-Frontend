@@ -67,9 +67,12 @@ export default function StoriesToClientsCard({ range }: { range: { start?: strin
         stories: w.before_capture ? null : w.stories,
         story_views: w.before_capture ? null : w.story_views,
         story_replies: w.before_capture ? null : w.story_replies,
+        // Frames whose reply count Meta did not return: that week's replies are a minimum.
+        repliesUnknown: w.story_replies_unknown ?? 0,
         clients: w.organic_clients,
         inProgress: w.in_progress,
         beforeCapture: w.before_capture,
+        partialCapture: !!w.partial_capture,
       })),
     [data]
   );
@@ -110,7 +113,7 @@ export default function StoriesToClientsCard({ range }: { range: { start?: strin
               value={`${fmtNum(totals.story_replies)}${totals.story_replies_unknown ? '+' : ''}`}
               sub={
                 totals.story_replies_unknown
-                  ? `Opt-ins in the range · ${totals.story_replies_unknown} ${totals.story_replies_unknown === 1 ? 'story' : 'stories'} under Meta's 5-reply minimum, not counted`
+                  ? `Opt-ins in the range · reply count not available from Meta for ${totals.story_replies_unknown} ${totals.story_replies_unknown === 1 ? 'story' : 'stories'}`
                   : 'Opt-ins in the range'
               }
             />
@@ -144,10 +147,24 @@ export default function StoriesToClientsCard({ range }: { range: { start?: strin
                   contentStyle={{ backgroundColor: 'rgba(17, 24, 39, 0.95)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8, fontSize: 12 }}
                   labelStyle={{ color: '#e5e7eb' }}
                   labelFormatter={(label, payload) => {
-                    const row = payload?.[0]?.payload as { inProgress?: boolean; beforeCapture?: boolean } | undefined;
-                    return `Week of ${label}${row?.beforeCapture ? ' (before stories were captured)' : row?.inProgress ? ' (in progress)' : ''}`;
+                    const row = payload?.[0]?.payload as
+                      | { inProgress?: boolean; beforeCapture?: boolean; partialCapture?: boolean }
+                      | undefined;
+                    return `Week of ${label}${
+                      row?.beforeCapture
+                        ? ' (before stories were captured)'
+                        : row?.partialCapture
+                          ? ' (capture began mid-week)'
+                          : row?.inProgress
+                            ? ' (in progress)'
+                            : ''
+                    }`;
                   }}
-                  formatter={(v, name) => [v == null ? '—' : Number(v), name]}
+                  formatter={(v, name, item) => {
+                    if (v == null) return ['—', name];
+                    const unknown = (item?.payload as { repliesUnknown?: number } | undefined)?.repliesUnknown ?? 0;
+                    return [item?.dataKey === 'story_replies' && unknown ? `${Number(v)}+` : Number(v), name];
+                  }}
                 />
                 <Bar yAxisId="count" dataKey="stories" name="Stories posted" fill="#a78bfa" radius={[3, 3, 0, 0]} maxBarSize={22}>
                   {series.map((row) => (
@@ -170,8 +187,8 @@ export default function StoriesToClientsCard({ range }: { range: { start?: strin
           </div>
           <p className="text-[10px] text-gray-400">
             Bars: story frames posted (faded = week in progress). Line: {line.label.toLowerCase()} on that week&apos;s stories. Green dots: new
-            organic clients. Weeks before {since} have no story data, and the week capture began holds only part of its
-            stories: both are left out of the links below.
+            organic clients. Weeks before {since} have no story data and are left out of the links below
+            {series.some((r) => r.partialCapture) ? ', as is the week capture began, which holds only part of its stories' : ''}.
           </p>
 
           <ul className="space-y-1.5 text-sm text-gray-700 dark:text-gray-200">
@@ -180,7 +197,8 @@ export default function StoriesToClientsCard({ range }: { range: { start?: strin
             {lag.story_replies ? <li>{lagSentence('story replies', lag.story_replies, lag.min_weeks, lag.min_clients)}</li> : null}
             {lag.story_replies_withheld ? (
               <li className="text-gray-500 dark:text-gray-400">
-                No link for story replies: Meta hides reply counts under 5, so some weeks&apos; replies are unknown.
+                No link for story replies: Meta did not return reply counts for some stories (it hides counts under 5), so
+                some weeks&apos; replies are unknown.
               </li>
             ) : null}
           </ul>

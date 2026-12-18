@@ -964,7 +964,7 @@ export default function ClientRoadmapView({
                             : ''
                         }${
                           has.posts && has.stories && !viewsWithStories
-                            ? ' Story views join the views target after the first organic client since story capture began.'
+                            ? ' Story views join the views target once story views per organic client can be measured.'
                             : ''
                         }`}
                   {editLive ? ' Click a value to set it; clear it to go back.' : ''}
