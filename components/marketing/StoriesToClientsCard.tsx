@@ -105,7 +105,15 @@ export default function StoriesToClientsCard({ range }: { range: { start?: strin
               value={totals.story_views_per_client != null ? fmtNum(totals.story_views_per_client) : '—'}
               sub={`${fmtNum(totals.story_views)} views`}
             />
-            <Tile label="Story replies" value={fmtNum(totals.story_replies)} sub="Opt-ins in the range" />
+            <Tile
+              label="Story replies"
+              value={`${fmtNum(totals.story_replies)}${totals.story_replies_unknown ? '+' : ''}`}
+              sub={
+                totals.story_replies_unknown
+                  ? `Opt-ins in the range · ${totals.story_replies_unknown} ${totals.story_replies_unknown === 1 ? 'story' : 'stories'} under Meta's 5-reply minimum, not counted`
+                  : 'Opt-ins in the range'
+              }
+            />
             <Tile label="Organic clients" value={String(totals.organic_clients)} sub={`Since stories capture began ${since}`} />
           </div>
 
@@ -162,13 +170,19 @@ export default function StoriesToClientsCard({ range }: { range: { start?: strin
           </div>
           <p className="text-[10px] text-gray-400">
             Bars: story frames posted (faded = week in progress). Line: {line.label.toLowerCase()} on that week&apos;s stories. Green dots: new
-            organic clients. Weeks before {since} have no story data and are left out of the links below.
+            organic clients. Weeks before {since} have no story data, and the week capture began holds only part of its
+            stories: both are left out of the links below.
           </p>
 
           <ul className="space-y-1.5 text-sm text-gray-700 dark:text-gray-200">
             <li>{lagSentence('stories posted', lag.stories, lag.min_weeks, lag.min_clients)}</li>
             {lag.story_views ? <li>{lagSentence('story views', lag.story_views, lag.min_weeks, lag.min_clients)}</li> : null}
             {lag.story_replies ? <li>{lagSentence('story replies', lag.story_replies, lag.min_weeks, lag.min_clients)}</li> : null}
+            {lag.story_replies_withheld ? (
+              <li className="text-gray-500 dark:text-gray-400">
+                No link for story replies: Meta hides reply counts under 5, so some weeks&apos; replies are unknown.
+              </li>
+            ) : null}
           </ul>
         </>
       )}

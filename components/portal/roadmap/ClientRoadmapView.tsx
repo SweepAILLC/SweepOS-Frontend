@@ -359,10 +359,15 @@ export default function ClientRoadmapView({
   // target needs, against Instagram actuals. Only content the org has data for is shown.
   const cm = header.content_model;
   const has = cm?.available ?? { posts: false, stories: false };
+  // Views count story views only when the views target does (no story views per client
+  // measured yet means a posts-only target, compared with posts-only actuals).
+  const viewsWithStories = has.stories && (cm?.views_basis ?? 'posts_and_stories') === 'posts_and_stories';
+  const viewsLabel =
+    has.posts && has.stories ? (viewsWithStories ? 'Views (posts + stories)' : 'Views (posts only)') : 'Views';
   const contentMetrics = [
     ...(has.posts ? [metric('Posts', 'posts', 'content')] : []),
     ...(has.stories ? [metric('Stories', 'stories', 'content')] : []),
-    ...(has.posts || has.stories ? [metric(has.posts && has.stories ? 'Views (posts + stories)' : 'Views', 'views', 'content')] : []),
+    ...(has.posts || has.stories ? [metric(viewsLabel, 'views', 'content')] : []),
   ];
   const monthWeeks = view.weeks.filter((w) => w.month_index === wk.month_index);
   const weekMonth = months.find((m) => m.month_index === wk.month_index);
@@ -949,11 +954,19 @@ export default function ClientRoadmapView({
                       : `Last ${cm.history.window_days} days: ${[
                           has.posts ? `${cm.history.posts} posts` : null,
                           has.stories ? `${cm.history.stories ?? 0} stories` : null,
-                          `${compactCount(cm.history.views + (cm.history.story_views ?? 0))} views`,
+                          `${compactCount(cm.history.views + (viewsWithStories ? cm.history.story_views ?? 0 : 0))} views`,
                           `${cm.history.organic_clients} organic clients`,
                         ]
                           .filter(Boolean)
-                          .join(', ')}.${cm.history.low_sample ? ' Early estimate (under 5 organic clients).' : ''}`}
+                          .join(', ')}.${cm.history.low_sample ? ' Early estimate (under 5 organic clients).' : ''}${
+                          cm.history.story_low_sample
+                            ? ' Stories: early estimate (under 5 organic clients since story capture began).'
+                            : ''
+                        }${
+                          has.posts && has.stories && !viewsWithStories
+                            ? ' Story views join the views target after the first organic client since story capture began.'
+                            : ''
+                        }`}
                   {editLive ? ' Click a value to set it; clear it to go back.' : ''}
                 </p>
               </div>

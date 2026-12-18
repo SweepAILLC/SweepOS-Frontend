@@ -171,6 +171,8 @@ export interface RoadmapView {
       rates: Partial<Record<ContentRateKey, number>>;
       sources: Record<ContentRateKey, ContentRateSource>;
       available?: { posts: boolean; stories: boolean };
+      /** What the Views target and actuals count. Missing on older backends. */
+      views_basis?: 'posts' | 'posts_and_stories';
       history: {
         window_days: number;
         posts: number;
@@ -180,6 +182,9 @@ export interface RoadmapView {
         clients: number;
         organic_clients: number;
         low_sample?: boolean;
+        /** Story rates rest on under 5 organic clients since story capture began. */
+        story_low_sample?: boolean;
+        views_include_stories?: boolean;
       };
     };
   };
