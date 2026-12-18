@@ -418,10 +418,14 @@ export interface StoryAttributionWeek {
   stories: number;
   story_views: number;
   story_replies: number;
+  /** Frames whose reply count Meta withheld (under 5): story_replies is a lower bound. */
+  story_replies_unknown?: number;
   organic_clients: number;
   new_client_cash_cents: number;
   in_progress: boolean;
   before_capture: boolean;
+  /** The week capture began mid-week: shown, but left out of the links. */
+  partial_capture?: boolean;
 }
 
 export interface StoryAttribution {
@@ -432,6 +436,7 @@ export interface StoryAttribution {
     stories: number;
     story_views: number;
     story_replies: number;
+    story_replies_unknown?: number;
     organic_clients: number;
     new_client_cash_cents: number;
     stories_per_client: number | null;
@@ -441,6 +446,8 @@ export interface StoryAttribution {
     stories: ContentAttributionLag | null;
     story_views: ContentAttributionLag | null;
     story_replies: ContentAttributionLag | null;
+    /** Some weeks' replies were withheld by Meta, so no reply link is drawn. */
+    story_replies_withheld?: boolean;
     min_weeks: number;
     min_clients: number;
     weeks_measured: number;
