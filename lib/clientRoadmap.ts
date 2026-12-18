@@ -18,9 +18,11 @@ export type FunnelMode = 'organic_dm' | 'paid_vsl';
 export type RateKey = 'leadToBookPct' | 'showPct' | 'qualifiedPct' | 'closePct';
 export const RATE_KEYS: RateKey[] = ['leadToBookPct', 'showPct', 'qualifiedPct', 'closePct'];
 /** Content model: new clients → organic share → posts / views per organic client. */
-export type ContentRateKey = 'organicPct' | 'postsPerClient' | 'viewsPerClient';
-export const CONTENT_RATE_KEYS: ContentRateKey[] = ['organicPct', 'postsPerClient', 'viewsPerClient'];
-export type ContentRateSource = 'coach' | 'history' | 'starter';
+export type ContentRateKey = 'organicPct' | 'postsPerClient' | 'storiesPerClient' | 'viewsPerClient';
+export const CONTENT_RATE_KEYS: ContentRateKey[] = ['organicPct', 'postsPerClient', 'storiesPerClient', 'viewsPerClient'];
+/** no_data: the org has none of that content, so nothing expected is shown. none: it has
+ * the content but no organic client yet to measure by. */
+export type ContentRateSource = 'coach' | 'history' | 'starter' | 'none' | 'no_data';
 export type AnyRateKey = RateKey | ContentRateKey;
 export type TargetKey = 'revenue_cents' | 'closes' | 'qualified' | 'calls_taken' | 'calls_booked' | 'leads';
 
@@ -84,13 +86,15 @@ export interface RoadmapTask {
   completed_at: string | null;
 }
 
-export type WeekTargets = Partial<Record<TargetKey | 'posts' | 'views', number | null>> & {
+export type WeekTargets = Partial<Record<TargetKey | 'posts' | 'stories' | 'views', number | null>> & {
   per_day_booked?: number | null;
   per_day_leads?: number | null;
 };
 
 export type WeekActuals = Record<'revenue_cents' | 'closes' | 'qualified' | 'calls_taken' | 'calls_booked' | 'leads', number> & {
   posts?: number;
+  stories?: number;
+  /** Post views plus story views. */
   views?: number;
 };
 
@@ -159,13 +163,24 @@ export interface RoadmapView {
       calls_booked: number | null;
       leads: number | null;
       posts?: number | null;
+      stories?: number | null;
       views?: number | null;
     };
-    /** Where the posts/views model's rates come from. */
+    /** Where the posts/stories/views model's rates come from, and which content the org has. */
     content_model?: {
-      rates: Record<ContentRateKey, number>;
+      rates: Partial<Record<ContentRateKey, number>>;
       sources: Record<ContentRateKey, ContentRateSource>;
-      history: { window_days: number; posts: number; views: number; clients: number; organic_clients: number };
+      available?: { posts: boolean; stories: boolean };
+      history: {
+        window_days: number;
+        posts: number;
+        views: number;
+        stories?: number;
+        story_views?: number;
+        clients: number;
+        organic_clients: number;
+        low_sample?: boolean;
+      };
     };
   };
   pacing: RoadmapPacing;
