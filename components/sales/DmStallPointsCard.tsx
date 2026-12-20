@@ -14,6 +14,10 @@ function fmtMinutes(m: number | null | undefined) {
   return `${Math.round(h / 24)} days`;
 }
 
+function capitalize(s: string) {
+  return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
+}
+
 function stageLabel(stage: string | null) {
   if (!stage) return '';
   return stage.replace(/_/g, ' ');
@@ -30,7 +34,7 @@ function PointRow({ p }: { p: DmStallPoint }) {
       <button type="button" onClick={() => setOpen((v) => !v)} className="w-full text-left" aria-expanded={open}>
         <div className="flex items-baseline justify-between gap-3">
           <span className="text-sm font-medium text-gray-900 dark:text-gray-100">
-            {p.label}
+            {capitalize(p.label)}
             {!p.enough_data ? (
               <span className="ml-2 align-middle text-[10px] font-semibold uppercase tracking-wide text-gray-400">
                 not enough data yet
