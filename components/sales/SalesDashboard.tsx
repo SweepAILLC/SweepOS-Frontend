@@ -11,6 +11,7 @@ import {
 import { formatApiError } from '@/lib/apiError';
 import { useDateRange } from '@/contexts/DateRangeContext';
 import CommonClientQuestions from '@/components/sales/CommonClientQuestions';
+import DmStallPointsCard from '@/components/sales/DmStallPointsCard';
 
 const card = 'rounded-xl border border-gray-200 dark:border-gray-700/70 bg-white/80 dark:bg-gray-900/40 p-4';
 
@@ -293,7 +294,10 @@ export default function SalesDashboard() {
             </section>
           </div>
 
-          <CommonClientQuestions />
+          <div className="grid gap-6 lg:grid-cols-2 items-start">
+            <CommonClientQuestions />
+            <DmStallPointsCard />
+          </div>
 
           <section className={card}>
             <SectionTitle
