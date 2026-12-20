@@ -294,7 +294,7 @@ export default function SalesDashboard() {
             </section>
           </div>
 
-          <div className="grid gap-6 lg:grid-cols-2 items-start">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <CommonClientQuestions />
             <DmStallPointsCard />
           </div>
