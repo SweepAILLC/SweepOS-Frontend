@@ -26,7 +26,7 @@ function stageLabel(stage: string | null) {
 function PointRow({ p }: { p: DmStallPoint }) {
   const [open, setOpen] = useState(false);
   const share = p.reached_count > 0 ? p.stalled_count / p.reached_count : 0;
-  const w = p.reached_count > 0 ? Math.max(4, Math.round(share * 100)) : 0;
+  const w = p.stalled_count > 0 ? Math.max(4, Math.round(share * 100)) : 0;
   const reply = fmtMinutes(p.median_reply_minutes);
   const stage = stageLabel(p.playbook_stage);
   return (
@@ -80,7 +80,11 @@ export default function DmStallPointsCard() {
         if (!cancelled) setPoints(Array.isArray(res?.stall_points) ? res.stall_points : []);
       })
       .catch((err: unknown) => {
-        if (!cancelled) setError(formatApiError(err));
+        if (cancelled) return;
+        // A backend without the endpoint yet answers 404: show the empty state, not an error.
+        const status = (err as { response?: { status?: number } })?.response?.status;
+        if (status === 404) setPoints([]);
+        else setError(formatApiError(err));
       });
     return () => {
       cancelled = true;

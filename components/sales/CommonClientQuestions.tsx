@@ -33,7 +33,7 @@ function ThemeRow({ t, max, unit }: { t: OrgSalesContentTheme; max: number; unit
         </div>
         <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
           {t.occurrence_count} mention{t.occurrence_count === 1 ? '' : 's'}
-          {won > 0 ? ` · came up on ${won} won deal${won === 1 ? '' : 's'}` : ''}
+          {won > 0 && unit === 'client' ? ` · came up on ${won} won deal${won === 1 ? '' : 's'}` : ''}
           {first && last ? ` · ${first} to ${last}` : last ? ` · last ${last}` : ''}
         </p>
       </button>
@@ -90,7 +90,9 @@ export default function CommonClientQuestions() {
       .then((res) => {
         if (cancelled) return;
         const rows = Array.isArray(res?.themes) ? res.themes : [];
-        setThemes(rows.filter((t) => t.kind === 'question'));
+        // An older backend ignores `source` and answers with call themes: in DM mode keep only
+        // rows it marks as DM, so call questions never show as prospects' DM questions.
+        setThemes(rows.filter((t) => t.kind === 'question' && (source !== 'dm' || t.source === 'dm')));
       })
       .catch((err: unknown) => {
         if (!cancelled) setError(formatApiError(err));
