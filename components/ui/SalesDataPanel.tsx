@@ -17,12 +17,12 @@ const HEADINGS: Record<Exclude<SalesDataSub, 'library'>, { title: string; blurb:
   dashboard: {
     title: 'Sales Dashboard',
     blurb:
-      'Team-wide results from every analyzed sales call: close rate, objections from prospects who didn’t buy, where calls stalled, the questions clients keep asking, and recurring closer weaknesses.',
+      'Calls: close rate, objections from prospects who didn’t buy, where calls stalled, the questions clients keep asking and recurring closer weaknesses. DMs: the daily DM funnel KPIs, the questions prospects ask in DMs and where those conversations stall.',
   },
   reps: {
     title: 'Rep Management',
     blurb:
-      'One profile per sales rep: the cash attributed to them and the commission it earns, plus a scorecard for each closer.',
+      'One profile per sales rep: the cash attributed to them and the commission it earns, a scorecard for each closer, and each team member’s daily KPIs.',
   },
 };
 
