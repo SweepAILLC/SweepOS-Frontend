@@ -24,7 +24,7 @@ import MonthNavigator from './MonthNavigator';
 import TeamOverviewView, { type TeamAttentionItem } from '@/components/team/TeamOverviewView';
 import type { TeamMember } from '@/types/team';
 import { useOptionalDateRange } from '@/contexts/DateRangeContext';
-import { formatRange } from '@/lib/dateRange';
+import { addDays, formatRange } from '@/lib/dateRange';
 import type { FunnelSimulatorScenario } from '@/types/funnelSimulator';
 
 type ViewId = 'calendar' | 'grid' | 'by-rep' | 'settings';
@@ -146,7 +146,9 @@ export default function KpiCommandCenterPanel({
   // entries, calendar months, grid, flags and team cards. No month arrows of its own.
   const pageDateRange = useOptionalDateRange();
   const pageRange = isOrganic && pageDateRange ? pageDateRange.range : null;
-  const pageStart = pageRange ? pageRange.start ?? pageRange.end : null;
+  // "All time" (no start) is capped to the year ending on the range's end, the same window the
+  // backend caps open ranges to; the toolbar shows the real dates. (Funnels never sends one.)
+  const pageStart = pageRange ? pageRange.start ?? addDays(pageRange.end, -364) : null;
   const pageEnd = pageRange ? pageRange.end : null;
   useEffect(() => {
     if (!pageStart || !pageEnd) return;

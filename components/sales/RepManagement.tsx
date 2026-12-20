@@ -13,6 +13,7 @@ import { formatApiError } from '@/lib/apiError';
 import { useDateRange } from '@/contexts/DateRangeContext';
 import { money, pct, PaymentLines, RateEditor, Tile } from '@/components/sales/RepCommission';
 import TeamOverviewView from '@/components/team/TeamOverviewView';
+import { addDays } from '@/lib/dateRange';
 
 const card = 'rounded-xl border border-gray-200 dark:border-gray-700/70 bg-white/80 dark:bg-gray-900/40 p-4';
 const label = 'text-xs font-medium text-gray-500 dark:text-gray-400';
@@ -519,7 +520,8 @@ export default function RepManagement() {
           </p>
         </div>
         <TeamOverviewView
-          range={start && end ? { start, end } : null}
+          // "All time" has no start: show the year ending on the range's end, like the KPI views.
+          range={end ? { start: start ?? addDays(end, -364), end } : null}
           onOpenRoster={() =>
             void router.push({ pathname: '/', query: { tab: 'settings', section: 'team' } }, undefined, {
               shallow: true,

@@ -161,6 +161,8 @@ export default function SalesDashboard() {
     else delete query.salesChannel;
     void router.replace({ pathname: router.pathname, query }, undefined, { shallow: true });
   };
+  // Wait for the query, so a ?salesChannel=dms link never shows (and loads) Calls first.
+  if (!router.isReady) return null;
   return (
     <div className="space-y-6">
       <div
