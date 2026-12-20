@@ -87,13 +87,26 @@ interface KpiCommandCenterPanelProps {
   variant?: 'sales' | 'organic';
   /** Organic only: a Funnels-tab snapshot whose targets the grid shows under each month. */
   organicModel?: FunnelSimulatorScenario | null;
+  /**
+   * Organic only: leave out team data (the team cards under the calendar, the rep filter and the
+   * team's "Needs attention" items). The Sales Dashboard's DMs tab uses this; team data lives in
+   * Rep Management.
+   */
+  hideTeam?: boolean;
+  /** Organic only: heading and one-line description, when shown somewhere other than Funnels. */
+  title?: string;
+  subtitle?: string;
 }
 
 export default function KpiCommandCenterPanel({
   variant = 'sales',
   organicModel = null,
+  hideTeam = false,
+  title,
+  subtitle,
 }: KpiCommandCenterPanelProps = {}) {
   const isOrganic = variant === 'organic';
+  const showTeam = isOrganic && !hideTeam;
   const router = useRouter();
   const [view, setView] = useState<ViewId>('calendar');
   const [entries, setEntries] = useState<KpiDailyEntry[]>([]);
@@ -142,7 +155,7 @@ export default function KpiCommandCenterPanel({
   }, [pageStart, pageEnd]);
 
   useEffect(() => {
-    if (!isOrganic) return;
+    if (!showTeam) return;
     let cancelled = false;
     apiClient
       .getTeamMembers()
@@ -155,7 +168,7 @@ export default function KpiCommandCenterPanel({
     return () => {
       cancelled = true;
     };
-  }, [isOrganic]);
+  }, [showTeam]);
 
   const changeRepFilter = (next: string | null) => {
     // Rows from one scope must never merge into another's cache.
@@ -384,10 +397,12 @@ export default function KpiCommandCenterPanel({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-2xl font-bold text-gray-900 dark:text-gray-100">
-            {isOrganic ? 'Organic' : 'Sales KPIs'}
+            {isOrganic ? title ?? 'Organic' : 'Sales KPIs'}
           </h2>
           <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-            {isOrganic
+            {isOrganic && subtitle
+              ? subtitle
+              : isOrganic
               ? 'Daily organic activity for the selected dates — content, DMs, conversations, bookings, closes.'
               : 'Calendar plus this month\'s grid.'}
           </p>
@@ -466,7 +481,7 @@ export default function KpiCommandCenterPanel({
                 ))}
               </select>
             </label>
-            {isOrganic && salesReps.length ? (
+            {showTeam && salesReps.length ? (
               <label className="text-xs text-gray-500 dark:text-gray-400 flex items-center gap-1.5">
                 Rep
                 <select
@@ -581,7 +596,7 @@ export default function KpiCommandCenterPanel({
                   hiddenFields={isOrganic ? ORGANIC_HIDDEN_FIELDS : undefined}
                   range={pageRange && pageStart && pageEnd ? { start: pageStart, end: pageEnd } : null}
                 />
-                {isOrganic ? (
+                {showTeam ? (
                   // Team accountability + performance for the same month, right under the org calendar.
                   <TeamOverviewView
                     month={toYmd(new Date(visibleMonth.year, visibleMonth.month, 1))}
@@ -654,7 +669,7 @@ export default function KpiCommandCenterPanel({
               flags={flags}
               loading={flagsLoading}
               variant="sidebar"
-              teamItems={isOrganic ? teamAttention : null}
+              teamItems={showTeam ? teamAttention : null}
             />
           </aside>
         </div>

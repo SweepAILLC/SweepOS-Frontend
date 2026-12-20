@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/router';
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import {
   apiClient,
@@ -11,6 +12,7 @@ import {
 import { formatApiError } from '@/lib/apiError';
 import { useDateRange } from '@/contexts/DateRangeContext';
 import { money, pct, PaymentLines, RateEditor, Tile } from '@/components/sales/RepCommission';
+import TeamOverviewView from '@/components/team/TeamOverviewView';
 
 const card = 'rounded-xl border border-gray-200 dark:border-gray-700/70 bg-white/80 dark:bg-gray-900/40 p-4';
 const label = 'text-xs font-medium text-gray-500 dark:text-gray-400';
@@ -394,6 +396,7 @@ function RepTable({
 }
 
 export default function RepManagement() {
+  const router = useRouter();
   const { params, today } = useDateRange();
   const { start, end } = params;
   const [data, setData] = useState<SalesRepProfilesResponse | null>(null);
@@ -505,6 +508,25 @@ export default function RepManagement() {
           ) : null}
         </div>
       ) : null}
+
+      {/* Team KPIs and accountability (EOD logging, targets, needs attention) for the same dates.
+          Moved here from the organic KPI view so the Sales Dashboard's DMs tab stays org-level. */}
+      <section aria-label="Team KPIs" className="space-y-3">
+        <div>
+          <h3 className="text-base font-semibold text-gray-900 dark:text-gray-100">Team KPIs</h3>
+          <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+            Each team member&apos;s daily KPI logging and results for the dates above, with who needs attention.
+          </p>
+        </div>
+        <TeamOverviewView
+          range={start && end ? { start, end } : null}
+          onOpenRoster={() =>
+            void router.push({ pathname: '/', query: { tab: 'settings', section: 'team' } }, undefined, {
+              shallow: true,
+            })
+          }
+        />
+      </section>
     </div>
   );
 }

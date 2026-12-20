@@ -52,11 +52,6 @@ function ThemeRow({ t, max, unit }: { t: OrgSalesContentTheme; max: number; unit
 
 type Source = Exclude<SalesThemeSource, 'all'>;
 
-const SOURCES: { id: Source; button: string }[] = [
-  { id: 'calls', button: 'Calls' },
-  { id: 'dm', button: 'DMs' },
-];
-
 const COPY: Record<Source, { hint: string; empty: string }> = {
   calls: {
     hint:
@@ -67,17 +62,17 @@ const COPY: Record<Source, { hint: string; empty: string }> = {
     hint:
       'Questions prospects asked in your Instagram DMs in the last 120 days, from three or more different threads. Names, handles and links are removed from their words. Click one to see them.',
     empty:
-      'None yet. A question shows here once three or more prospects have asked it in your DMs. Only threads marked as leads are read.',
+      'None yet. A question shows here once it has come up in three or more lead threads in your DMs. Only threads marked as leads are read.',
   },
 };
 
 /**
  * Questions that several different people asked, org-wide: clients on their calls, or prospects
- * in Instagram DMs (switch). Not objections: a question is a point of confusion, not a reason
- * someone didn't buy. Not tied to the dashboard's date range.
+ * in Instagram DMs (the Sales Dashboard's Calls / DMs tab picks which). Not objections: a
+ * question is a point of confusion, not a reason someone didn't buy. Not tied to the
+ * dashboard's date range.
  */
-export default function CommonClientQuestions() {
-  const [source, setSource] = useState<Source>('calls');
+export default function CommonClientQuestions({ source = 'calls' }: { source?: Source }) {
   const [themes, setThemes] = useState<OrgSalesContentTheme[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -106,30 +101,11 @@ export default function CommonClientQuestions() {
 
   return (
     <section className={card}>
-      <div className="mb-3 flex items-start justify-between gap-3">
-        <div>
-          <h3 className="text-base font-semibold text-gray-900 dark:text-gray-100">
-            {source === 'dm' ? 'Common questions from prospects' : 'Common questions from clients'}
-          </h3>
-          <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{COPY[source].hint}</p>
-        </div>
-        <div className="flex shrink-0 items-center gap-1" role="group" aria-label="Where the questions come from">
-          {SOURCES.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              onClick={() => setSource(s.id)}
-              aria-pressed={source === s.id}
-              className={`text-xs px-2.5 py-1 rounded-md font-semibold ${
-                source === s.id
-                  ? 'bg-amber-500/20 text-amber-800 dark:text-amber-300'
-                  : 'text-gray-500 hover:bg-gray-500/10'
-              }`}
-            >
-              {s.button}
-            </button>
-          ))}
-        </div>
+      <div className="mb-3">
+        <h3 className="text-base font-semibold text-gray-900 dark:text-gray-100">
+          {source === 'dm' ? 'Common questions from prospects' : 'Common questions from clients'}
+        </h3>
+        <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{COPY[source].hint}</p>
       </div>
       {error ? (
         <p className="text-sm text-rose-600 dark:text-rose-400">{error}</p>
