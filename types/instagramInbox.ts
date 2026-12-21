@@ -194,8 +194,8 @@ export interface ThreadCopilot {
   analyzed_at: string | null;
   /** The thread has messages the analysis has not read yet. */
   stale: boolean;
-  /** Lead toggle off or lead closed: no model calls, no suggestions. */
-  paused?: 'not_lead' | 'closed' | null;
+  /** Lead toggle off, lead closed or Instagram disconnected: no model calls, no suggestions. */
+  paused?: 'not_lead' | 'closed' | 'disconnected' | null;
   has_analysis: boolean;
   has_playbook: boolean;
   voice_samples: number;
