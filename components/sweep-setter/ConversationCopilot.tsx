@@ -359,9 +359,11 @@ export function CopilotPanel({
         {error ? <p className="rounded-md bg-amber-500/10 px-2 py-1.5 text-[11px] text-amber-700 dark:text-amber-300">{error}</p> : null}
         {data?.paused ? (
           <p className="rounded-md bg-gray-500/10 px-2 py-1.5 text-[11px] text-gray-600 dark:text-gray-300">
-            {data.paused === 'closed'
-              ? 'Copilot is off: this lead is closed. Move it out of Closed to turn it back on.'
-              : 'Copilot is off: not a lead. Turn Lead on to get summaries and replies.'}
+            {data.paused === 'disconnected'
+              ? 'Copilot is off: Instagram is disconnected. Reconnect it in Settings to get summaries and replies.'
+              : data.paused === 'closed'
+                ? 'Copilot is off: this lead is closed. Move it out of Closed to turn it back on.'
+                : 'Copilot is off: not a lead. Turn Lead on to get summaries and replies.'}
           </p>
         ) : null}
         {loading || reading ? (

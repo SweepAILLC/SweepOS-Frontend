@@ -195,7 +195,7 @@ export interface ThreadCopilot {
   /** The thread has messages the analysis has not read yet. */
   stale: boolean;
   /** Lead toggle off or lead closed: no model calls, no suggestions. */
-  paused?: 'not_lead' | 'closed' | null;
+  paused?: 'not_lead' | 'closed' | 'disconnected' | null;
   has_analysis: boolean;
   has_playbook: boolean;
   voice_samples: number;
