@@ -360,7 +360,7 @@ export function CopilotPanel({
         {data?.paused ? (
           <p className="rounded-md bg-gray-500/10 px-2 py-1.5 text-[11px] text-gray-600 dark:text-gray-300">
             {data.paused === 'disconnected'
-              ? 'Copilot is off: Instagram is disconnected. Reconnect it in Settings to get summaries and replies.'
+              ? 'Copilot is off: Instagram is disconnected. An admin can reconnect it under Settings > Integrations.'
               : data.paused === 'closed'
                 ? 'Copilot is off: this lead is closed. Move it out of Closed to turn it back on.'
                 : 'Copilot is off: not a lead. Turn Lead on to get summaries and replies.'}
