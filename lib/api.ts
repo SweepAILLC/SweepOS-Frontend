@@ -830,6 +830,30 @@ export interface OrgSalesContentTheme {
   closed_won_count?: number;
   first_seen_at?: string | null;
   last_seen_at?: string | null;
+  /** Present when fetched with a source other than "calls". */
+  source?: 'check_in' | 'dm' | null;
+}
+
+/** calls: themes from client calls (default); dm: from Instagram DM threads. */
+export type SalesThemeSource = 'calls' | 'dm' | 'all';
+
+/** A moment the org's DM conversations go quiet at. Each thread counts once, at its latest stall. */
+export interface DmStallPoint {
+  key: string;
+  label: string;
+  description: string | null;
+  playbook_stage: string | null;
+  /** Threads whose latest stall was here. */
+  reached_count: number;
+  /** False until a few threads stalled here: shown as "not enough data yet". */
+  enough_data: boolean;
+  /** Of those, still silent. */
+  stalled_count: number;
+  /** Of those, the lead replied after going quiet. */
+  revived_count: number;
+  median_reply_minutes: number | null;
+  first_seen_at: string | null;
+  last_seen_at: string | null;
 }
 
 export type IntelligenceDocSection = 'voice' | 'business' | 'offers' | 'templates' | 'sales' | 'brand';
@@ -2362,12 +2386,19 @@ class ApiClient {
     await this.client.delete(`/intelligence/documents/${encodeURIComponent(id)}`);
   }
 
+  /** Where the org's DM conversations go quiet, learned from its own threads (worst first). */
+  async getDmStallPoints(limit = 20): Promise<{ stall_points: DmStallPoint[] }> {
+    const response = await this.client.get('/instagram-dm/stall-points', { params: { limit } });
+    return response.data;
+  }
+
   async getOrgSalesContentThemes(
-    opts: { detail?: boolean; kind?: 'objection' | 'question' | 'other' } = {}
+    opts: { detail?: boolean; kind?: 'objection' | 'question' | 'other'; source?: SalesThemeSource } = {}
   ): Promise<{ themes: OrgSalesContentTheme[] }> {
     const params: Record<string, string | boolean> = {};
     if (opts.detail) params.detail = true;
     if (opts.kind) params.kind = opts.kind;
+    if (opts.source && opts.source !== 'calls') params.source = opts.source;
     const response = await this.client.get('/auth/me/sales-content-themes', {
       params: Object.keys(params).length ? params : undefined,
     });
