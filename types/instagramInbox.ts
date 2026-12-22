@@ -68,7 +68,7 @@ export const INBOX_STAGES: { key: InboxStage; label: string; column: string }[] 
   { key: 'engaged_lead', label: 'Engaged lead', column: 'Engaged' },
   { key: 'booked', label: 'Booked', column: 'Booked' },
   { key: 'no_show', label: 'No show', column: 'No Show' },
-  { key: 'no_close', label: 'No close', column: 'Dead' },
+  { key: 'no_close', label: 'No close', column: 'No Close' },
   { key: 'closed', label: 'Closed', column: 'Active' },
 ];
 

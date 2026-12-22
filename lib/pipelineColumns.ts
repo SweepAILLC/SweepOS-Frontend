@@ -4,6 +4,7 @@ export const PIPELINE_COLUMNS = [
   { id: 'engaged', title: 'Engaged', shortTitle: 'Engaged' },
   { id: 'booked', title: 'Booked', shortTitle: 'Booked' },
   { id: 'no_show', title: 'No Show', shortTitle: 'No Show' },
+  { id: 'no_close', title: 'No Close', shortTitle: 'No Close' },
   { id: 'active', title: 'Active', shortTitle: 'Active' },
   { id: 'offboarding', title: 'Offboarding', shortTitle: 'Offboard' },
   { id: 'dead', title: 'Dead', shortTitle: 'Dead' },
