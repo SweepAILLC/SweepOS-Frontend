@@ -22,7 +22,7 @@ const PILLAR_LABEL: Record<MessagingPillar | 'all', string> = {
 
 const PILLAR_HINT: Record<MessagingPillar | 'all', string> = {
   all: 'Growth, organic and paid blended equally. An angle is not marked down for a channel it was never used in.',
-  growth: 'Did its posts grow the business: clients naming the post in the onboarding survey, a follower jump after it, organic buyers soon after.',
+  growth: 'Did its posts grow the business: a follower jump after it, organic buyers soon after.',
   organic: 'Engagement of its posts against your other posts.',
   paid: 'What its ads earned: cash collected per dollar spent, else cost per booked call or per result.',
 };

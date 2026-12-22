@@ -181,7 +181,7 @@ export default function ContentStudioPanel() {
     if (sub === 'content_engine') {
       return (
         <>
-          Your top-converting content, every post-sale onboarding survey response, and video concepts grounded in
+          Your top-converting content and video concepts grounded in
           that performance and your{' '}
           <Link href="/?tab=intelligence" className="text-violet-600 dark:text-violet-400 underline">
             Intelligence
