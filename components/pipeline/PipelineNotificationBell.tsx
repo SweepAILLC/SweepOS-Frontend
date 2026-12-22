@@ -53,8 +53,8 @@ interface Props {
 
 /**
  * The internal notification inbox: pipeline follow-ups (went cold, no-show back
- * to engaged, entering offboarding) plus ads alerts, funnel leads, payments and
- * onboarding surveys. Shared org-wide: clearing an item clears it for the whole
+ * to engaged, entering offboarding) plus ads alerts, funnel leads and payments.
+ * Shared org-wide: clearing an item clears it for the whole
  * team. Polls the unread count every 60 s while the tab is visible.
  */
 export default function PipelineNotificationBell({ onOpenPipeline }: Props) {
@@ -243,7 +243,7 @@ export default function PipelineNotificationBell({ onOpenPipeline }: Props) {
             ) : items.length === 0 ? (
               <li className="px-4 py-8 text-center text-sm text-gray-500 dark:text-gray-400">
                 {filter === 'all'
-                  ? "You're caught up. Pipeline follow-ups, ads alerts, funnel leads, payments and onboarding surveys show up here."
+                  ? "You're caught up. Pipeline follow-ups, ads alerts, funnel leads, and payments show up here."
                   : `Nothing in ${FILTERS.find((f) => f.id === filter)?.label ?? filter}.`}
               </li>
             ) : (

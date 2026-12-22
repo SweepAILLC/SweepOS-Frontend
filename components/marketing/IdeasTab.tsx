@@ -4,7 +4,6 @@ import Link from 'next/link';
 import {
   ContentStudioBundle,
   ContentStudioConceptEvidence,
-  ContentStudioPriorityReference,
   ContentStudioStage,
   ContentStudioStageId,
 } from '@/lib/api';
@@ -79,22 +78,6 @@ function FormatBadge({ format }: { format: string }) {
   );
 }
 
-function PriorityReferenceBadge({ reference }: { reference: ContentStudioPriorityReference }) {
-  const clientCount = reference.selection_count ?? 0;
-  return (
-    <a
-      href={reference.permalink}
-      target="_blank"
-      rel="noreferrer"
-      className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full bg-amber-400/15 text-amber-700 dark:text-amber-300 hover:underline"
-      title="Based on a post clients told you (via the onboarding survey) made them want to work with you"
-    >
-      Based on your #{reference.rank} most-selected onboarding video ({clientCount} client
-      {clientCount === 1 ? '' : 's'})
-    </a>
-  );
-}
-
 const EVIDENCE_KIND: Record<string, string> = {
   question: 'question',
   objection: 'objection',
@@ -109,7 +92,7 @@ function evidenceCountText(ev: ContentStudioConceptEvidence): string {
 }
 
 /** Where this idea came from: the call or DM theme, its count, one prospect quote, and for a
- * DM quote a link to the thread. Mirrors PriorityReferenceBadge's chip styling. */
+ * DM quote a link to the thread. Small rounded chips like FormatBadge. */
 function EvidenceChips({ evidence }: { evidence: ContentStudioConceptEvidence[] }) {
   return (
     <div className="flex flex-col gap-1.5" aria-label="Evidence for this idea">
@@ -318,9 +301,6 @@ export default function IdeasTab({
                             <div className="min-w-0 flex-1 space-y-2">
                               <div className="flex flex-wrap items-center gap-1.5">
                                 <FormatBadge format={concept.format} />
-                                {concept.priority_reference ? (
-                                  <PriorityReferenceBadge reference={concept.priority_reference} />
-                                ) : null}
                               </div>
                               <p
                                 className={`text-sm font-semibold leading-snug text-gray-900 dark:text-gray-100 ${

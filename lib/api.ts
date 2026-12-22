@@ -25,15 +25,6 @@ import type {
   CloseSurveySubmitPayload,
   CloseSurveySubmitResponse,
 } from '@/types/closeSurvey';
-import type {
-  OnboardingSurveyDashboardResponse,
-  OnboardingSurveyEntryLinkResponse,
-  OnboardingSurveyMetaResponse,
-  OnboardingSurveyOptionsResponse,
-  OnboardingSurveyOptionsUpdatePayload,
-  OnboardingSurveySubmitPayload,
-  OnboardingSurveySubmitResponse,
-} from '@/types/onboardingSurvey';
 import {
   cache,
   CACHE_KEYS,
@@ -207,7 +198,7 @@ export interface InstagramPostCard {
 
 export type InstagramPostTier = 'top' | 'under' | null;
 
-/** Growth read for one post: Jev's when on and confident, else rules (survey picks, follower jump). */
+/** Growth read for one post: Jev's when on and confident, else rules (follower jump). */
 export interface InstagramPostGrowth {
   drove_growth: boolean;
   source: 'jev' | 'rules';
@@ -217,7 +208,6 @@ export interface InstagramPostGrowth {
   /** Jev only. */
   role?: 'audience' | 'sales' | 'none' | null;
   evidence: {
-    survey_picks: number;
     follower_gain: number | null;
     typical_follower_gain: number | null;
     organic_clients_after: number;
@@ -310,13 +300,6 @@ export interface ContentAttribution {
     clients_per_week_after_off_target: number;
   } | null;
   lag: { posts: ContentAttributionLag | null; views: ContentAttributionLag | null; min_weeks: number; min_clients: number };
-  survey: {
-    responses: number;
-    median_days_following_before_buying: number | null;
-    named_content: number;
-    named_content_pct: number | null;
-    quotes: string[];
-  };
 }
 
 export interface InstagramPerformanceSummary {
@@ -957,12 +940,6 @@ export interface PerformanceEmailDraftsResponse {
  */
 export type ContentStudioStageId = 'TOF' | 'MOF' | 'BOF';
 
-export interface ContentStudioPriorityReference {
-  rank: number;
-  selection_count: number | null;
-  permalink: string;
-}
-
 export interface ContentStudioStageConcept {
   id: string;
   format: 'long' | 'short';
@@ -971,9 +948,6 @@ export interface ContentStudioStageConcept {
   bullets: string[];
   why_for_icp: string;
   funnel_path_to_sale: string;
-  // Set when this concept replicates a post clients picked most in the onboarding survey's
-  // content-gallery step — see content_conversion_service.get_top_selected_content.
-  priority_reference?: ContentStudioPriorityReference | null;
   // The call and DM themes this concept is built on. Bundles drafted before DM signals have none.
   evidence?: ContentStudioConceptEvidence[];
 }
@@ -1624,7 +1598,7 @@ export type NotificationCategory = 'pipeline' | 'ads' | 'funnel' | 'payment' | '
 
 export interface PipelineNotification {
   id: string;
-  /** Null for rows with no client (ads alerts, onboarding surveys). */
+  /** Null for rows with no client (ads alerts). */
   client_id: string | null;
   /** Pipeline kinds, or the source event for other categories (e.g. "fatigue", "new_payment"). */
   kind: PipelineNotificationKind | string;
@@ -2927,38 +2901,6 @@ class ApiClient {
     return response.data as CloseSurveyEntryLinkResponse;
   }
 
-  async getOnboardingSurveyEntryLink(regenerate = false) {
-    const response = await this.client.get('/onboarding-survey/entry-link', {
-      params: { regenerate },
-    });
-    return response.data as OnboardingSurveyEntryLinkResponse;
-  }
-
-  async getOnboardingSurveyDashboard() {
-    const response = await this.client.get('/onboarding-survey/dashboard');
-    return response.data as OnboardingSurveyDashboardResponse;
-  }
-
-  async getOnboardingSurveyOptions() {
-    const response = await this.client.get('/onboarding-survey/options');
-    return response.data as OnboardingSurveyOptionsResponse;
-  }
-
-  async updateOnboardingSurveyOptions(body: OnboardingSurveyOptionsUpdatePayload) {
-    const response = await this.client.put('/onboarding-survey/options', body);
-    return response.data as OnboardingSurveyOptionsResponse;
-  }
-
-  // Public post-sale onboarding survey (no auth — org-wide tokenized link)
-  async getOnboardingSurveyMeta(token: string) {
-    const response = await this.client.get(`/onboarding-survey/public/${token}/meta`);
-    return response.data as OnboardingSurveyMetaResponse;
-  }
-
-  async submitOnboardingSurvey(token: string, body: OnboardingSurveySubmitPayload) {
-    const response = await this.client.post(`/onboarding-survey/public/${token}/submit`, body);
-    return response.data as OnboardingSurveySubmitResponse;
-  }
 
   // Public post-sales close survey (no auth — tokenized link)
   async getCloseSurveyMeta(token: string) {
