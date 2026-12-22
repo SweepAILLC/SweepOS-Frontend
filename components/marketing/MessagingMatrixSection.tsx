@@ -587,7 +587,7 @@ export default function MessagingMatrixSection() {
 
       {!data ? (
         <p className="text-sm text-gray-500 dark:text-gray-400">Loading messaging matrix…</p>
-      ) : angles.length === 0 && gaps.length > 0 ? null : angles.length === 0 ? (
+      ) : angles.length === 0 && gaps.length > 0 && !refreshing ? null : angles.length === 0 ? (
         <p className="text-sm text-gray-500 dark:text-gray-400 italic">
           {refreshing
             ? 'Reading your transcripts and ads. This can take a few minutes.'
@@ -647,9 +647,11 @@ export default function MessagingMatrixSection() {
           gaps={gaps}
           isAdmin={isAdmin}
           onAdded={(angleId) => {
-            setChannel('all');
             setOpenId(angleId);
-            void load();
+            // New gap angles are unscored, so only the Overall list shows them. Switching the
+            // channel reloads through the effect; reload here only when it is already 'all'.
+            if (channel === 'all') void load();
+            else setChannel('all');
           }}
         />
       ) : null}
