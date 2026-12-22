@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { apiClient } from '@/lib/api';
+import { clearThreadIdFromUrl, threadIdFromUrl } from '@/lib/inboxLink';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import {
   INBOX_STAGES,
@@ -1404,7 +1405,11 @@ export default function ConversationsInbox({
   const [threads, setThreads] = useState<InboxThread[]>([]);
   const [total, setTotal] = useState(0);
   const [stats, setStats] = useState<InboxStats | null>(null);
-  const [selected, setSelected] = useState<string | null>(null);
+  // A deep link (Content Studio evidence chip) opens its thread straight away.
+  const [selected, setSelected] = useState<string | null>(() => threadIdFromUrl());
+  useEffect(() => {
+    clearThreadIdFromUrl();
+  }, []);
   const [detail, setDetail] = useState<InboxThreadDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [detailLoading, setDetailLoading] = useState(false);
