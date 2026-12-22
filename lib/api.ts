@@ -4536,6 +4536,12 @@ class ApiClient {
     return response.data as MessagingAngleDraft;
   }
 
+  /** "Add as angle" on a theme prospects raise that no angle answers yet (admin or owner). */
+  async addMessagingGapAsAngle(themeId: string) {
+    const response = await this.client.post(`/content-studio/messaging-matrix/gaps/${themeId}/angle`);
+    return response.data as MessagingAngle;
+  }
+
   // Funnel Simulator — omit orgId for the current user's own portal (self-service
   // /portal/* routes); pass orgId only from the system-owner org dashboard, which
   // uses the parallel require_admin-gated /admin/organizations/{orgId}/* routes.

@@ -27,6 +27,25 @@ export interface MessagingAngle {
   reasoning: string | null;
   status: 'active' | 'archived';
   scored_at: string | null;
+  /** List only: DM threads and calls that raised this angle's themes in the last 90 days. Not part of any score. */
+  demand?: MessagingDemand;
+}
+
+export interface MessagingDemand {
+  threads: number;
+  calls: number;
+  total: number;
+  themes: number;
+}
+
+/** A question or objection prospects raise (calls or DMs). As a gap, no angle answers it yet. */
+export interface MessagingProspectTheme {
+  theme_id: string;
+  label: string;
+  kind: 'question' | 'objection';
+  channel: 'dm' | 'calls';
+  count: number;
+  sample_quote: string | null;
 }
 
 export interface MessagingMatrixRefreshStatus {
@@ -44,6 +63,9 @@ export interface MessagingMatrixResponse {
   rejected_items: number;
   refresh: MessagingMatrixRefreshStatus;
   score_note: string;
+  /** Themes prospects raise that no angle answers ("no content yet"). */
+  gaps?: MessagingProspectTheme[];
+  demand_note?: string;
 }
 
 export interface MessagingAngleSourceItem {
@@ -75,4 +97,6 @@ export interface MessagingAngleDetail extends MessagingAngle {
   /** How many of the angle's organic posts drove growth. */
   growth_posts?: number;
   last_draft: MessagingAngleDraft | null;
+  /** The call and DM themes tagged to this angle. */
+  prospect_themes?: MessagingProspectTheme[];
 }
