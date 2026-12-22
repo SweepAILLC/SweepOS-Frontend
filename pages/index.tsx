@@ -435,6 +435,8 @@ export default function Dashboard() {
           // Stripping the query here snapped every sub-tab click back to Overview.
         } else if (tabValue === 'call_library') {
           // Keep ?sub=… for Sales Data (Sales Dashboard | Call Library) and the &call=… preselect.
+        } else if (tabValue === 'sweep_setter' && typeof router.query.thread === 'string') {
+          // Keep ?thread=<id> for the inbox (evidence chips link to a DM thread); the inbox clears it.
         } else if (tabValue === 'org_portal' && subParam) {
           // Keep ?sub=roadmap|learning|book_call for the consulting Program.
         } else {
