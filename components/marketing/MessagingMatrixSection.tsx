@@ -38,7 +38,7 @@ const STAGE_LABEL: Record<string, string> = {
 const POLL_MS = 4000;
 
 const DEMAND_HINT =
-  "How many DM threads and calls raised this angle's questions and objections in the last 90 days. Not part of the overall score.";
+  "How many DM threads and calls have raised this angle's questions and objections, counted over each theme's history. Only themes raised in the last 90 days count. Not part of the overall score.";
 
 function scoreTone(score: number | null): string {
   if (score == null) return 'text-gray-400 dark:text-gray-500';

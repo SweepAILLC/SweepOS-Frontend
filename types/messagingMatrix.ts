@@ -27,7 +27,7 @@ export interface MessagingAngle {
   reasoning: string | null;
   status: 'active' | 'archived';
   scored_at: string | null;
-  /** List only: DM threads and calls that raised this angle's themes in the last 90 days. Not part of any score. */
+  /** List only: DM threads and calls behind this angle's themes, over each theme's history (themes raised in the last 90 days). Not part of any score. */
   demand?: MessagingDemand;
 }
 
