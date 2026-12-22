@@ -10,6 +10,7 @@ import type {
   MessagingChannel,
   MessagingPillar,
   MessagingMatrixResponse,
+  MessagingProspectTheme,
 } from '@/types/messagingMatrix';
 
 const PILLAR_LABEL: Record<MessagingPillar | 'all', string> = {
@@ -36,6 +37,9 @@ const STAGE_LABEL: Record<string, string> = {
 
 const POLL_MS = 4000;
 
+const DEMAND_HINT =
+  "How many DM threads and calls have raised this angle's questions and objections, counted over each theme's history. Only themes raised in the last 90 days count. Not part of the overall score.";
+
 function scoreTone(score: number | null): string {
   if (score == null) return 'text-gray-400 dark:text-gray-500';
   if (score >= 65) return 'text-emerald-700 dark:text-emerald-300';
@@ -51,6 +55,111 @@ function Score({ value, samples }: { value: number | null; samples?: number }) {
         <span className="ml-1 text-[10px] font-normal text-gray-500 dark:text-gray-400">({samples})</span>
       ) : null}
     </span>
+  );
+}
+
+function DemandCell({ angle }: { angle: MessagingAngle }) {
+  const d = angle.demand;
+  if (!d || d.total === 0) {
+    return <span className="tabular-nums text-gray-400 dark:text-gray-500">—</span>;
+  }
+  const parts = [
+    d.threads ? `${d.threads} DM thread${d.threads === 1 ? '' : 's'}` : null,
+    d.calls ? `${d.calls} call${d.calls === 1 ? '' : 's'}` : null,
+  ].filter(Boolean);
+  return (
+    <span className="tabular-nums font-semibold text-sky-700 dark:text-sky-300" title={parts.join(' · ')}>
+      {d.total}
+      <span className="ml-1 text-[10px] font-normal text-gray-500 dark:text-gray-400">
+        ({d.themes} theme{d.themes === 1 ? '' : 's'})
+      </span>
+    </span>
+  );
+}
+
+function ThemeBadges({ theme }: { theme: MessagingProspectTheme }) {
+  return (
+    <>
+      <span
+        className={`px-1.5 py-0.5 rounded-full font-semibold ${
+          theme.channel === 'dm'
+            ? 'bg-sky-500/15 text-sky-800 dark:text-sky-200'
+            : 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-200'
+        }`}
+      >
+        {theme.channel === 'dm' ? 'DMs' : 'Calls'}
+      </span>
+      <span className="px-1.5 py-0.5 rounded-full bg-gray-200/70 dark:bg-gray-700/70 text-gray-700 dark:text-gray-300">
+        {theme.kind === 'question' ? 'Question' : 'Objection'}
+      </span>
+      <span className="text-gray-500 dark:text-gray-400 tabular-nums">
+        {theme.count} {theme.channel === 'dm' ? `thread${theme.count === 1 ? '' : 's'}` : `call${theme.count === 1 ? '' : 's'}`}
+      </span>
+    </>
+  );
+}
+
+/** Themes prospects keep raising that no angle answers yet, with "Add as angle" for admins. */
+function GapsList({
+  gaps,
+  isAdmin,
+  onAdded,
+}: {
+  gaps: MessagingProspectTheme[];
+  isAdmin: boolean;
+  onAdded: (angleId: string) => void;
+}) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const add = async (themeId: string) => {
+    setBusy(themeId);
+    setError(null);
+    try {
+      const angle = await apiClient.addMessagingGapAsAngle(themeId);
+      onAdded(angle.id);
+    } catch (e) {
+      setError(formatApiError(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <div className="glass-card rounded-xl p-4 space-y-3">
+      <div>
+        <h4 className="text-sm font-semibold text-gray-900 dark:text-gray-100">Prospects ask about this, no content yet</h4>
+        <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+          Questions and objections from your calls and DMs that none of your angles answer.
+        </p>
+      </div>
+      <ul className="space-y-2">
+        {gaps.map((g) => (
+          <li key={g.theme_id} className="flex flex-wrap items-start justify-between gap-3 border-t border-gray-200/50 dark:border-gray-700/50 pt-2 first:border-0 first:pt-0">
+            <div className="min-w-0 flex-1 space-y-1">
+              <p className="text-sm font-medium text-gray-900 dark:text-gray-100 break-words">{g.label}</p>
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                <ThemeBadges theme={g} />
+              </div>
+              {g.sample_quote ? (
+                <p className="text-xs italic text-gray-600 dark:text-gray-400 break-words">“{g.sample_quote}”</p>
+              ) : null}
+            </div>
+            {isAdmin ? (
+              <button
+                type="button"
+                onClick={() => void add(g.theme_id)}
+                disabled={busy != null}
+                className="shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold border border-violet-500/50 text-violet-700 dark:text-violet-300 hover:bg-violet-500/10 disabled:opacity-50"
+              >
+                {busy === g.theme_id ? 'Adding…' : 'Add as angle'}
+              </button>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+      {error ? <p className="text-sm text-red-600 dark:text-red-300">{error}</p> : null}
+    </div>
   );
 }
 
@@ -150,6 +259,27 @@ function AngleDetailPanel({
         )}
       </div>
 
+      {detail.prospect_themes?.length ? (
+        <div className="space-y-2">
+          <p className="text-[10px] uppercase tracking-wide text-gray-500 font-semibold">
+            What prospects ask ({detail.prospect_themes.length})
+          </p>
+          <ul className="space-y-1.5">
+            {detail.prospect_themes.map((t) => (
+              <li key={t.theme_id} className="text-sm space-y-0.5">
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <span className="text-sm font-medium text-gray-800 dark:text-gray-200 mr-1">{t.label}</span>
+                  <ThemeBadges theme={t} />
+                </div>
+                {t.sample_quote ? (
+                  <p className="text-xs italic text-gray-600 dark:text-gray-400 break-words">“{t.sample_quote}”</p>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
       <div className="space-y-2">
         <p className="text-[10px] uppercase tracking-wide text-gray-500 font-semibold">Evidence ({detail.sources.length})
           {detail.growth_posts ? (
@@ -158,6 +288,11 @@ function AngleDetailPanel({
             </span>
           ) : null}
         </p>
+        {detail.sources.length === 0 ? (
+          <p className="text-sm italic text-gray-500 dark:text-gray-400">
+            No reels or ads use this angle yet. Recreate drafts one from what prospects ask.
+          </p>
+        ) : null}
         <ul className="space-y-2">
           {detail.sources.map((s) => (
             <li key={`${s.source_type}-${s.source_id}`} className="glass-card rounded-lg p-3 flex gap-3">
@@ -302,10 +437,13 @@ function AngleRows({
         <td className="px-4 py-2.5 text-right text-base">
           <Score value={angle.overall_score} />
         </td>
+        <td className="px-4 py-2.5 text-right">
+          <DemandCell angle={angle} />
+        </td>
       </tr>
       {open ? (
         <tr>
-          <td colSpan={5} className="p-0">
+          <td colSpan={6} className="p-0">
             {detail}
           </td>
         </tr>
@@ -402,6 +540,7 @@ export default function MessagingMatrixSection() {
   }
 
   const angles: MessagingAngle[] = data?.angles ?? [];
+  const gaps: MessagingProspectTheme[] = data?.gaps ?? [];
 
   return (
     <section className="space-y-4">
@@ -448,7 +587,7 @@ export default function MessagingMatrixSection() {
 
       {!data ? (
         <p className="text-sm text-gray-500 dark:text-gray-400">Loading messaging matrix…</p>
-      ) : angles.length === 0 ? (
+      ) : angles.length === 0 && gaps.length > 0 && !refreshing ? null : angles.length === 0 ? (
         <p className="text-sm text-gray-500 dark:text-gray-400 italic">
           {refreshing
             ? 'Reading your transcripts and ads. This can take a few minutes.'
@@ -465,6 +604,9 @@ export default function MessagingMatrixSection() {
                   <th className="px-3 py-2 font-semibold text-right" title={PILLAR_HINT.organic}>Organic</th>
                   <th className="px-3 py-2 font-semibold text-right" title={PILLAR_HINT.paid}>Paid</th>
                   <th className="px-4 py-2 font-semibold text-right" title={PILLAR_HINT.all}>Overall</th>
+                  <th className="px-4 py-2 font-semibold text-right" title={data.demand_note ?? DEMAND_HINT}>
+                    Demand
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -499,6 +641,20 @@ export default function MessagingMatrixSection() {
           </p>
         </div>
       )}
+
+      {data && gaps.length > 0 ? (
+        <GapsList
+          gaps={gaps}
+          isAdmin={isAdmin}
+          onAdded={(angleId) => {
+            setOpenId(angleId);
+            // New gap angles are unscored, so only the Overall list shows them. Switching the
+            // channel reloads through the effect; reload here only when it is already 'all'.
+            if (channel === 'all') void load();
+            else setChannel('all');
+          }}
+        />
+      ) : null}
     </section>
   );
 }

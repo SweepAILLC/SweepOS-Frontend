@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { apiClient } from '@/lib/api';
+import { clearThreadIdFromUrl, threadIdFromUrl } from '@/lib/inboxLink';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import {
   INBOX_STAGES,
@@ -1169,6 +1170,7 @@ function LeadToggle({ thread, onChange }: { thread: InboxThread; onChange: (patc
 function ThreadView({
   detail,
   loading,
+  unavailable = false,
   knownTags,
   setterLive,
   onThreadChange,
@@ -1182,6 +1184,8 @@ function ThreadView({
 }: {
   detail: InboxThreadDetail | null;
   loading: boolean;
+  /** The selected thread could not be loaded (gone, or not this user's to see). */
+  unavailable?: boolean;
   knownTags: string[];
   setterLive: boolean;
   onThreadChange: (patch: Partial<InboxThread>) => void;
@@ -1235,7 +1239,13 @@ function ThreadView({
     return () => io.disconnect();
   }, [hasMore, olderLoading, threadId, onLoadOlder]);
   if (loading && !detail) return <div className="p-6 text-sm text-gray-500">Loading conversation…</div>;
-  if (!detail) return <div className="p-6 text-sm text-gray-500">Pick a conversation to read it.</div>;
+  if (!detail) {
+    return (
+      <div className="p-6 text-sm text-gray-500">
+        {unavailable ? 'This conversation is not available.' : 'Pick a conversation to read it.'}
+      </div>
+    );
+  }
   const t = detail.thread;
   return (
     <div className="flex h-full flex-col">
@@ -1404,10 +1414,15 @@ export default function ConversationsInbox({
   const [threads, setThreads] = useState<InboxThread[]>([]);
   const [total, setTotal] = useState(0);
   const [stats, setStats] = useState<InboxStats | null>(null);
-  const [selected, setSelected] = useState<string | null>(null);
+  // A deep link (Content Studio evidence chip) opens its thread straight away.
+  const [selected, setSelected] = useState<string | null>(() => threadIdFromUrl());
+  useEffect(() => {
+    clearThreadIdFromUrl();
+  }, []);
   const [detail, setDetail] = useState<InboxThreadDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [detailUnavailable, setDetailUnavailable] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Threads opened this session, so going back to one is instant (then refreshed).
   const detailCache = useRef(new Map<string, InboxThreadDetail>());
@@ -1696,6 +1711,7 @@ export default function ConversationsInbox({
         .catch(() => undefined);
     };
     setDetailLoading(true);
+    setDetailUnavailable(false);
     // Show the thread at once: what was loaded before, else its header from the list.
     const cached = detailCache.current.get(selected);
     const row = threadsRef.current.find((x) => x.id === selected);
@@ -1708,7 +1724,9 @@ export default function ConversationsInbox({
         markRead(d);
       })
       .catch(() => {
-        if (live) setDetail(null);
+        if (!live) return;
+        setDetail(null);
+        setDetailUnavailable(true);
       })
       .finally(() => {
         if (live) setDetailLoading(false);
@@ -1924,6 +1942,7 @@ export default function ConversationsInbox({
             <ThreadView
               detail={detail}
               loading={detailLoading}
+              unavailable={detailUnavailable}
               knownTags={knownTags}
               setterLive={setterLive}
               onThreadChange={(patch) => {

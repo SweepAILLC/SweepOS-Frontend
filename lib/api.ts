@@ -974,6 +974,18 @@ export interface ContentStudioStageConcept {
   // Set when this concept replicates a post clients picked most in the onboarding survey's
   // content-gallery step — see content_conversion_service.get_top_selected_content.
   priority_reference?: ContentStudioPriorityReference | null;
+  // The call and DM themes this concept is built on. Bundles drafted before DM signals have none.
+  evidence?: ContentStudioConceptEvidence[];
+}
+
+export interface ContentStudioConceptEvidence {
+  source: 'call' | 'dm';
+  kind: string; // question | objection | stall_point | theme
+  label: string;
+  quote: string | null;
+  count: number;
+  // DM quotes: the inbox thread it came from (needs inbox access). Never a handle.
+  conversation_id: string | null;
 }
 
 export interface ContentStudioStage {
@@ -4522,6 +4534,12 @@ class ApiClient {
   async recreateMessagingAngle(angleId: string, channel: MessagingChannel) {
     const response = await this.client.post(`/content-studio/messaging-matrix/angles/${angleId}/recreate`, { channel });
     return response.data as MessagingAngleDraft;
+  }
+
+  /** "Add as angle" on a theme prospects raise that no angle answers yet (admin or owner). */
+  async addMessagingGapAsAngle(themeId: string) {
+    const response = await this.client.post(`/content-studio/messaging-matrix/gaps/${themeId}/angle`);
+    return response.data as MessagingAngle;
   }
 
   // Funnel Simulator — omit orgId for the current user's own portal (self-service

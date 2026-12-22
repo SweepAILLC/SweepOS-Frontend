@@ -3,10 +3,12 @@
 import Link from 'next/link';
 import {
   ContentStudioBundle,
+  ContentStudioConceptEvidence,
   ContentStudioPriorityReference,
   ContentStudioStage,
   ContentStudioStageId,
 } from '@/lib/api';
+import { inboxThreadHref } from '@/lib/inboxLink';
 
 const STAGES: ContentStudioStageId[] = ['TOF', 'MOF', 'BOF'];
 
@@ -93,6 +95,71 @@ function PriorityReferenceBadge({ reference }: { reference: ContentStudioPriorit
   );
 }
 
+const EVIDENCE_KIND: Record<string, string> = {
+  question: 'question',
+  objection: 'objection',
+  stall_point: 'stall point',
+};
+
+function evidenceCountText(ev: ContentStudioConceptEvidence): string {
+  if (!ev.count) return '';
+  if (ev.kind === 'stall_point') return `${ev.count} stalled`;
+  if (ev.source === 'dm') return `${ev.count} DM${ev.count === 1 ? '' : 's'}`;
+  return `${ev.count} call${ev.count === 1 ? '' : 's'}`;
+}
+
+/** Where this idea came from: the call or DM theme, its count, one prospect quote, and for a
+ * DM quote a link to the thread. Mirrors PriorityReferenceBadge's chip styling. */
+function EvidenceChips({ evidence }: { evidence: ContentStudioConceptEvidence[] }) {
+  return (
+    <div className="flex flex-col gap-1.5" aria-label="Evidence for this idea">
+      {evidence.map((ev, i) => {
+        const isDm = ev.source === 'dm';
+        const kind = EVIDENCE_KIND[ev.kind] ?? 'theme';
+        const count = evidenceCountText(ev);
+        const chip = (
+          <span
+            className={`inline-flex max-w-full items-center gap-1 text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full ${
+              isDm
+                ? 'bg-sky-500/15 text-sky-800 dark:text-sky-200'
+                : 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-200'
+            }`}
+          >
+            <span className="shrink-0">{isDm ? 'DMs' : 'Calls'}</span>
+            <span aria-hidden="true">·</span>
+            <span className="truncate normal-case font-medium">
+              {kind}: {ev.label}
+            </span>
+            {count ? <span className="shrink-0 font-normal normal-case">({count})</span> : null}
+          </span>
+        );
+        return (
+          <div key={`${ev.source}-${i}`} className="min-w-0 space-y-0.5">
+            {chip}
+            {ev.quote ? (
+              <p className="text-[11px] italic text-gray-500 dark:text-gray-400 leading-snug pl-1">
+                “{ev.quote}”
+                {isDm && ev.conversation_id ? (
+                  <>
+                    {' '}
+                    <Link
+                      href={inboxThreadHref(ev.conversation_id)}
+                      className="not-italic font-medium text-sky-700 dark:text-sky-300 hover:underline"
+                      title="Open this conversation in the inbox"
+                    >
+                      Open thread
+                    </Link>
+                  </>
+                ) : null}
+              </p>
+            ) : null}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export type IdeasTabProps = {
   contentBundle: ContentStudioBundle | null;
   batchId: string | null;
@@ -124,6 +191,7 @@ export default function IdeasTab({
   }).filter(Boolean) as ContentStudioStage[];
 
   const bundleLoading = loading && !contentBundle;
+  const usesDms = stagesOrdered.some((s) => s.concepts.some((c) => c.evidence?.some((e) => e.source === 'dm')));
   const bundleStale = Boolean(contentBundle && contentBundle.version < 7);
 
   return (
@@ -134,12 +202,18 @@ export default function IdeasTab({
             <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-200">Sales data source</h3>
             <span
               className={`text-[10px] font-medium uppercase tracking-wide px-2 py-0.5 rounded-full ${
-                salesPlaybookSource === 'fathom'
+                salesPlaybookSource === 'fathom' || usesDms
                   ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-200'
                   : 'bg-gray-500/15 text-gray-600 dark:text-gray-400'
               }`}
             >
-              {salesPlaybookSource === 'fathom' ? 'Fathom + call insights' : 'Expert baseline'}
+              {usesDms
+                ? salesPlaybookSource === 'fathom'
+                  ? 'Calls + DMs'
+                  : 'Instagram DMs'
+                : salesPlaybookSource === 'fathom'
+                  ? 'Fathom + call insights'
+                  : 'Expert baseline'}
             </span>
           </div>
           <button
@@ -280,6 +354,7 @@ export default function IdeasTab({
                                   {concept.why_for_icp}
                                 </div>
                               ) : null}
+                              {concept.evidence?.length ? <EvidenceChips evidence={concept.evidence} /> : null}
                               {concept.funnel_path_to_sale ? (
                                 <div className="text-xs text-emerald-700 dark:text-emerald-300 leading-relaxed">
                                   <span className="font-semibold">Path to sale: </span>
