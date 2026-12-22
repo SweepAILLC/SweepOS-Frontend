@@ -296,13 +296,15 @@ const ClientCardBody = memo(function ClientCardBody({
             <div
               className="mt-2"
               title={
-                followUpBar.hasExplicitDue
-                  ? 'Specific follow-up date (profile or call insight)'
-                  : 'Default 7 days from last activity (or created date)'
+                followUpBar.kind === 'booked_call'
+                  ? 'From when the call was booked to the call. After the call it waits for the outcome: No Show, No Close or a payment.'
+                  : followUpBar.hasExplicitDue
+                    ? 'Specific follow-up date (profile or call insight)'
+                    : 'Default 7 days from last activity (or created date)'
               }
             >
               <div className="flex items-center justify-between text-xs text-gray-600 dark:text-gray-400 mb-1">
-                <span className="digitized-text">Follow-up</span>
+                <span className="digitized-text">{followUpBar.kind === 'booked_call' ? 'Until call' : 'Follow-up'}</span>
                 <span>{followUpBar.percent.toFixed(0)}%</span>
               </div>
               <div className="w-full bg-white/20 rounded-full h-2">

@@ -3,7 +3,7 @@
 import { useEffect, useRef } from 'react';
 import type { Client, ClientPaymentsResponse } from '@/types/client';
 import { isProgramProgressVisible, resolveProgramTimelineFromInputs } from '@/lib/clientProgram';
-import type { LeadFollowUpBar } from '@/lib/leadFollowUp';
+import { hasFollowUpDate, type LeadFollowUpBar } from '@/lib/leadFollowUp';
 import OfferEnrollmentSection from './OfferEnrollmentSection';
 
 export type ClientProfileFormData = {
@@ -314,7 +314,7 @@ export default function ClientProfileRail({
               })()}
             </div>
           ) : null}
-          {isLead ? (
+          {isLead && hasFollowUpDate(displayClient.lifecycle_state) ? (
             <div>
               <dt className="text-[11px] font-medium text-gray-500 dark:text-gray-400">Follow-up due</dt>
               <input
@@ -329,8 +329,18 @@ export default function ClientProfileRail({
           {isLead && followUpBar ? (
             <div>
               <div className="flex justify-between text-xs mb-1">
-                <span>{followUpBar.percent.toFixed(1)}% to due</span>
-                <span>{followUpBar.percent >= 100 ? 'Due' : 'Open'}</span>
+                <span>
+                  {followUpBar.percent.toFixed(1)}% {followUpBar.kind === 'booked_call' ? 'to call' : 'to due'}
+                </span>
+                <span>
+                  {followUpBar.kind === 'booked_call'
+                    ? followUpBar.percent >= 100
+                      ? 'Call passed'
+                      : 'Upcoming'
+                    : followUpBar.percent >= 100
+                      ? 'Due'
+                      : 'Open'}
+                </span>
               </div>
               <div className="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-2">
                 <div

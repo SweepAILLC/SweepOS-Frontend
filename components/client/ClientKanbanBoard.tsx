@@ -83,6 +83,11 @@ function mergeClientRow(existing: Client, incoming: Client): Client {
       'offer_enrollment' in incoming ? incoming.offer_enrollment : existing.offer_enrollment,
     meta: 'meta' in incoming ? incoming.meta : existing.meta,
   };
+  // Only the board list sends booked_call; single-client responses carry null. Keep the
+  // known call while the card is still Booked.
+  if (!incoming.booked_call && merged.lifecycle_state === 'booked') {
+    merged.booked_call = existing.booked_call ?? null;
+  }
 
   // Avoid a slower PATCH (e.g. program clear while still dead) overwriting a newer column move.
   if (incomingIsStale && incoming.lifecycle_state !== existing.lifecycle_state) {
@@ -97,6 +102,7 @@ const LIFECYCLE_MERGE_PRIORITY: Record<string, number> = {
   offboarding: 6,
   booked: 5,
   no_show: 4,
+  no_close: 4,
   engaged: 3,
   cold_lead: 2,
   dead: 1,

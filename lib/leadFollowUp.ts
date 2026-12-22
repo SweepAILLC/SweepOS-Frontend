@@ -2,13 +2,22 @@ import type { Client } from '@/types/client';
 
 const DEFAULT_FOLLOW_UP_MS = 7 * 24 * 60 * 60 * 1000;
 
-/** Pre-payment pipeline columns (show follow-up bar + lead call-insight rules). */
+/** Pre-payment pipeline columns (lead call-insight rules; most show a bar, see computeLeadFollowUpBar). */
 export const LEAD_PIPELINE_COLUMNS = [
   'cold_lead',
   'engaged',
   'booked',
   'no_show',
+  'no_close',
 ] as const;
+
+/** Lead columns that run on a follow-up date the operator can set. Booked runs to the booked
+ * sales call instead, and No Close has no timer at all. */
+export const FOLLOW_UP_DATE_COLUMNS = ['cold_lead', 'engaged', 'no_show'] as const;
+
+export function hasFollowUpDate(lifecycle: string | null | undefined): boolean {
+  return (FOLLOW_UP_DATE_COLUMNS as readonly string[]).includes(lifecycle ?? '');
+}
 
 export type LeadPipelineColumn = (typeof LEAD_PIPELINE_COLUMNS)[number];
 
@@ -17,12 +26,58 @@ export function isLeadPipelineColumn(columnId: string): columnId is LeadPipeline
 }
 
 export type LeadFollowUpBar = {
+  /** follow_up: runs to the follow-up date. booked_call: runs from booking to the booked call. */
+  kind: 'follow_up' | 'booked_call';
   percent: number;
   dueMs: number;
   subtitle: string;
   /** True when an explicit due instant is stored on the client (profile or call insight) */
   hasExplicitDue: boolean;
 };
+
+/** API datetimes without an offset are naive UTC. */
+function parseApiUtcMs(raw: string | null | undefined): number {
+  if (!raw) return NaN;
+  const hasZone = /(?:Z|[+-]\d{2}:?\d{2})$/.test(raw);
+  return new Date(hasZone ? raw : `${raw}Z`).getTime();
+}
+
+function formatCallLabel(ms: number): string {
+  return new Date(ms).toLocaleString(undefined, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+}
+
+/**
+ * Booked card: from when the call was booked to the call itself. After the call the bar stays
+ * full until the outcome is known (no-show, no close, or a payment). Null when the board list
+ * didn't send a booked call (e.g. a card moved to Booked by hand with no sales call).
+ */
+export function computeBookedCallBar(client: Client): LeadFollowUpBar | null {
+  const call = client.booked_call;
+  if (!call) return null;
+  const callMs = parseApiUtcMs(call.call_at);
+  if (Number.isNaN(callMs)) return null;
+  const bookedRaw = parseApiUtcMs(call.booked_at);
+  const bookedMs = Number.isNaN(bookedRaw) ? callMs : Math.min(bookedRaw, callMs);
+  const now = Date.now();
+  const span = callMs - bookedMs;
+  const percent = now >= callMs ? 100 : span <= 0 ? 0 : Math.min(100, Math.max(0, ((now - bookedMs) / span) * 100));
+  return {
+    kind: 'booked_call',
+    percent,
+    dueMs: callMs,
+    subtitle:
+      now >= callMs
+        ? `Call was ${formatCallLabel(callMs)} · waiting for the outcome`
+        : `Call: ${formatCallLabel(callMs)}`,
+    hasExplicitDue: true,
+  };
+}
 
 /** YYYY-MM-DD in the user's local calendar from a stored ISO instant (for date inputs). */
 export function followUpIsoToDateInput(iso: string | undefined | null): string {
@@ -60,6 +115,8 @@ export function formatFollowUpDueLabel(dueMs: number): string {
  * Due = client.meta.follow_up_due_at when set, else anchor + 14 days.
  */
 export function computeLeadFollowUpBar(client: Client): LeadFollowUpBar | null {
+  if (client.lifecycle_state === 'no_close') return null;
+  if (client.lifecycle_state === 'booked') return computeBookedCallBar(client);
   const anchorStr = client.last_activity_at || client.created_at || client.updated_at;
   if (!anchorStr) return null;
   let anchor = new Date(anchorStr).getTime();
@@ -101,6 +158,7 @@ export function computeLeadFollowUpBar(client: Client): LeadFollowUpBar | null {
   percent = Math.min(100, Math.max(0, percent));
 
   return {
+    kind: 'follow_up',
     percent,
     dueMs,
     subtitle: `Follow up by: ${formatFollowUpDueLabel(dueMs)}`,

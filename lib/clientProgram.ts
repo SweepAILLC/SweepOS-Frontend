@@ -1,5 +1,5 @@
 import type { Client } from '@/types/client';
-import { dateInputToFollowUpIso, LEAD_PIPELINE_COLUMNS } from '@/lib/leadFollowUp';
+import { dateInputToFollowUpIso, hasFollowUpDate } from '@/lib/leadFollowUp';
 
 /** True when the client has a start date plus duration or end date (active program timeline). */
 export function hasProgramTimeline(client: Pick<Client, 'program_start_date' | 'program_duration_days' | 'program_end_date'>): boolean {
@@ -139,8 +139,7 @@ export function buildOptimisticClientFromTimerFields(
     program_progress_percent: timeline.program_progress_percent ?? undefined,
   };
 
-  const isLead = (LEAD_PIPELINE_COLUMNS as readonly string[]).includes(client.lifecycle_state);
-  if (isLead) {
+  if (hasFollowUpDate(client.lifecycle_state)) {
     const baseMeta: Record<string, unknown> =
       client.meta && typeof client.meta === 'object' ? { ...client.meta } : {};
     const trimmed = snapshot.follow_up_due_date?.trim();
