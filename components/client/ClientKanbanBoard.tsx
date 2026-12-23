@@ -1436,6 +1436,21 @@ export default function ClientKanbanBoard({
     Array.from(selectedChannels).sort().join(','),
     filteredColumn ?? '',
   ].join('|');
+  // Cards saved from the drawer stay drawn past a column's window: a save can re-sort the
+  // card (a new follow-up date) and it must not vanish while its drawer is open.
+  const [savedClientIds, setSavedClientIds] = useState<ReadonlySet<string>>(() => new Set());
+  useEffect(() => {
+    setSavedClientIds((prev) => (prev.size ? new Set() : prev));
+  }, [windowResetKey]);
+  const handleClientSaved = useCallback(
+    (updated: Client) => {
+      if (updated?.id) {
+        setSavedClientIds((prev) => (prev.has(updated.id) ? prev : new Set(prev).add(updated.id)));
+      }
+      applyClientUpdate(updated);
+    },
+    [applyClientUpdate],
+  );
   const getClientsForColumn = (columnId: ColumnId) => {
     if (filteredColumn && filteredColumn !== columnId) return EMPTY_COLUMN;
     return clientsByColumn.get(columnId) ?? EMPTY_COLUMN;
@@ -2005,6 +2020,7 @@ export default function ClientKanbanBoard({
                     title={column.title}
                     clients={columnClients}
                     windowResetKey={windowResetKey}
+                    savedClientIds={savedClientIds}
                     isActive={activeColumn === column.id}
                     dragOverId={dragOverId}
                     mergingCards={mergingCards}
@@ -2058,7 +2074,7 @@ export default function ClientKanbanBoard({
           setSelectedClient(null);
           setHighlightDealValue(false);
         }}
-        onClientSaved={applyClientUpdate}
+        onClientSaved={handleClientSaved}
         highlightDealValue={highlightDealValue}
         healthRefreshToken={healthRefreshToken}
         onHealthScoreLoaded={(cid) => {
@@ -2138,6 +2154,8 @@ interface KanbanColumnProps {
   clients: Client[];
   /** Changes when search or filters change; the column then goes back to its first page. */
   windowResetKey: string;
+  /** Clients saved from the drawer since the last filter change; always drawn. */
+  savedClientIds: ReadonlySet<string>;
   isActive: boolean;
   dragOverId: string | null;
   mergingCards: boolean;
@@ -2161,6 +2179,7 @@ const KanbanColumn = memo(function KanbanColumn({
   title,
   clients,
   windowResetKey,
+  savedClientIds,
   isActive,
   dragOverId,
   mergingCards,
@@ -2214,6 +2233,7 @@ const KanbanColumn = memo(function KanbanColumn({
             (c, i) =>
               i < effectiveCount ||
               kept.has(c.id) ||
+              savedClientIds.has(c.id) ||
               selectedClientIds.has(c.id) ||
               dragBatchIds.has(c.id) ||
               c.id === activeDragClientId,
@@ -2224,7 +2244,7 @@ const KanbanColumn = memo(function KanbanColumn({
     shownRef.current = next;
     return next;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- pinTick re-reads keptRef after a pin change
-  }, [clients, effectiveCount, selectedClientIds, dragBatchIds, activeDragClientId, pinTick]);
+  }, [clients, effectiveCount, savedClientIds, selectedClientIds, dragBatchIds, activeDragClientId, pinTick]);
   const handlePinChange = useMemo(
     () =>
       onPriorityPinChange
