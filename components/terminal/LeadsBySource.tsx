@@ -215,7 +215,7 @@ export default function LeadsBySource({ onLoadComplete }: LeadsBySourceProps = {
   ];
 
   return (
-    <div ref={pollRootRef} className="glass-card p-4 sm:p-6 min-w-0 max-w-full overflow-hidden">
+    <div ref={pollRootRef} className="glass-card p-4 sm:p-6 min-w-0 max-w-full overflow-hidden h-full flex flex-col">
       <h3 className="text-base sm:text-lg font-semibold text-gray-900 dark:text-gray-100 mb-4">
         Leads by Source
         <span className="text-xs sm:text-sm font-normal text-gray-500 dark:text-gray-400 ml-1 sm:ml-2">({dateRange ? rangeTitle(dateRange.range) : 'Last 30d'})</span>

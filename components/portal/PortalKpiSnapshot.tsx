@@ -68,6 +68,8 @@ type Props = {
   syncLive?: boolean;
   /** Where the full KPI view lives; shows a "Full KPIs" link in the header when set. */
   fullViewHref?: UrlObject;
+  /** Extra classes on the card, e.g. h-full to match a neighbour's height. */
+  className?: string;
 };
 
 export default function PortalKpiSnapshot({
@@ -80,6 +82,7 @@ export default function PortalKpiSnapshot({
   rangeControls,
   syncLive = false,
   fullViewHref,
+  className = '',
 }: Props) {
   const controlled = Boolean(rangeStart && rangeEnd);
   const [range, setRange] = useState<Range>(30);
@@ -143,7 +146,7 @@ export default function PortalKpiSnapshot({
     : `${range}d`;
 
   return (
-    <section className="glass-card rounded-xl border border-gray-200 dark:border-white/10 overflow-hidden relative">
+    <section className={`glass-card rounded-xl border border-gray-200 dark:border-white/10 overflow-hidden relative ${className}`}>
       {updating ? (
         <div className="absolute top-3 right-3 z-10 inline-flex items-center gap-1.5 text-[10px] text-gray-500 dark:text-gray-400 bg-black/30 rounded px-2 py-0.5 pointer-events-none">
           <span className="inline-block h-1.5 w-1.5 rounded-full bg-indigo-400 animate-pulse" />

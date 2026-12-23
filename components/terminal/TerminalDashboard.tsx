@@ -4,6 +4,7 @@ import dynamic from 'next/dynamic';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/router';
 import TerminalUnifiedTrendChart from '@/components/terminal/TerminalUnifiedTrendChart';
+import HomeKpiSnapshot from '@/components/terminal/HomeKpiSnapshot';
 import UpcomingAppointmentsList from '@/components/terminal/UpcomingAppointmentsList';
 import TerminalKpiRow from '@/components/terminal/TerminalKpiRow';
 import TerminalFinanceCollapsibles from '@/components/terminal/TerminalFinanceCollapsibles';
@@ -168,12 +169,14 @@ export default function TerminalDashboard({ canOpenSales = false }: TerminalDash
                 <TerminalKpiRow />
               </PremiumReveal>
 
-              <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-4 sm:gap-6 min-w-0 lg:items-start">
-                <PremiumReveal delayMs={TERMINAL_STAGGER.heroChart}>
-                  <TerminalUnifiedTrendChart canOpenSales={canOpenSales} />
+              {/* Two rows, each a wide card beside a narrow one. Within a row both cards share the
+                  wide card's height: the narrow card fills it and scrolls inside if it runs longer. */}
+              <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-4 sm:gap-6 min-w-0">
+                <PremiumReveal delayMs={TERMINAL_STAGGER.heroChart} className="min-w-0">
+                  <TerminalUnifiedTrendChart />
                 </PremiumReveal>
-                <div className="flex flex-col gap-4 min-w-0">
-                  <PremiumReveal delayMs={TERMINAL_STAGGER.sidebar} className="glass-card p-4 min-w-0">
+                <PremiumReveal delayMs={TERMINAL_STAGGER.sidebar} className="relative min-w-0">
+                  <div className="glass-card p-4 min-w-0 flex flex-col lg:absolute lg:inset-0">
                     <div className="mb-3 flex items-baseline justify-between gap-2">
                       <h3 className="text-sm font-semibold text-gray-900 dark:text-gray-100">
                         Next up
@@ -192,12 +195,22 @@ export default function TerminalDashboard({ canOpenSales = false }: TerminalDash
                         All bookings
                       </button>
                     </div>
-                    <UpcomingAppointmentsList />
-                  </PremiumReveal>
-                  <PremiumReveal delayMs={TERMINAL_STAGGER.sidebar + 40}>
+                    <div className="min-h-0 flex-1 overflow-y-auto">
+                      <UpcomingAppointmentsList />
+                    </div>
+                  </div>
+                </PremiumReveal>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-4 sm:gap-6 min-w-0">
+                <PremiumReveal delayMs={TERMINAL_STAGGER.heroChart + 40} className="min-w-0">
+                  <HomeKpiSnapshot canOpenSales={canOpenSales} className="h-full" />
+                </PremiumReveal>
+                <PremiumReveal delayMs={TERMINAL_STAGGER.sidebar + 40} className="relative min-w-0">
+                  <div className="h-full lg:absolute lg:inset-0 overflow-y-auto rounded-xl">
                     <LeadsBySource />
-                  </PremiumReveal>
-                </div>
+                  </div>
+                </PremiumReveal>
               </div>
             </>
           )}

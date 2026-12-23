@@ -366,8 +366,8 @@ export default function TerminalKpiRow() {
                   trendSuffix=" pp"
                   trendTitle={compareLabel}
                   sub={
-                    calendarTrendSummary && calendarTrendSummary.salesCallsInRange > 0
-                      ? `${calendarTrendSummary.closedSalesCount}/${calendarTrendSummary.salesCallsInRange} sales calls`
+                    calendarTrendSummary && calendarTrendSummary.showedUpCount > 0
+                      ? `${calendarTrendSummary.closedSalesCount} closed of ${calendarTrendSummary.showedUpCount} calls taken`
                       : undefined
                   }
                 />
@@ -388,7 +388,7 @@ export default function TerminalKpiRow() {
                   trendTitle={compareLabel}
                   sub={
                     calendarTrendSummary && calendarTrendSummary.attendanceEligiblePast > 0
-                      ? `${calendarTrendSummary.showedUpCount}/${calendarTrendSummary.attendanceEligiblePast} sales calls`
+                      ? `${calendarTrendSummary.showedUpCount} taken of ${calendarTrendSummary.attendanceEligiblePast} booked`
                       : undefined
                   }
                 />
