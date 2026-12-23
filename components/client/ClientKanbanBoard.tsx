@@ -1428,6 +1428,14 @@ export default function ClientKanbanBoard({
   }, [filteredClients, healthScores, callInsightTags]);
 
   const EMPTY_COLUMN: Client[] = useMemo(() => [], []);
+  // Kanban columns draw a page of cards; a new search or filter starts each column on page one.
+  const windowResetKey = [
+    deferredSearch.trim().toLowerCase(),
+    Array.from(selectedInsightTags).sort().join(','),
+    balanceDueFilter ? 'due' : '',
+    Array.from(selectedChannels).sort().join(','),
+    filteredColumn ?? '',
+  ].join('|');
   const getClientsForColumn = (columnId: ColumnId) => {
     if (filteredColumn && filteredColumn !== columnId) return EMPTY_COLUMN;
     return clientsByColumn.get(columnId) ?? EMPTY_COLUMN;
@@ -1992,6 +2000,7 @@ export default function ClientKanbanBoard({
                     id={column.id}
                     title={column.title}
                     clients={columnClients}
+                    windowResetKey={windowResetKey}
                     isActive={activeColumn === column.id}
                     dragOverId={dragOverId}
                     mergingCards={mergingCards}
@@ -2123,6 +2132,8 @@ interface KanbanColumnProps {
   id: ColumnId;
   title: string;
   clients: Client[];
+  /** Changes when search or filters change; the column then goes back to its first page. */
+  windowResetKey: string;
   isActive: boolean;
   dragOverId: string | null;
   mergingCards: boolean;
@@ -2145,6 +2156,7 @@ const KanbanColumn = memo(function KanbanColumn({
   id,
   title,
   clients,
+  windowResetKey,
   isActive,
   dragOverId,
   mergingCards,
@@ -2166,16 +2178,44 @@ const KanbanColumn = memo(function KanbanColumn({
   // sortable with its own listeners) made the board tens of thousands of pixels and slow to
   // drag. The count, the column email and the filters still use every client in the column;
   // selected and dragged cards past the window stay drawn so a batch never loses a card.
+  // A card the column has already drawn, or one that just arrived (a drop, a bulk move, a
+  // new client), stays drawn even when the column's sort puts it past the window, so a moved
+  // or unpinned card never vanishes from view. Search or a filter change starts over.
   const [visibleCount, setVisibleCount] = useState(KANBAN_COLUMN_PAGE);
+  const keptRef = useRef<Set<string>>(new Set());
+  const prevIdsRef = useRef<Set<string> | null>(null);
+  const shownRef = useRef<Client[]>([]);
+  const [lastResetKey, setLastResetKey] = useState(windowResetKey);
+  if (lastResetKey !== windowResetKey) {
+    setLastResetKey(windowResetKey);
+    setVisibleCount(KANBAN_COLUMN_PAGE);
+    keptRef.current = new Set();
+    prevIdsRef.current = null;
+  }
   const shownClients = useMemo(() => {
-    if (clients.length <= visibleCount) return clients;
-    return clients.filter(
-      (c, i) =>
-        i < visibleCount ||
-        selectedClientIds.has(c.id) ||
-        dragBatchIds.has(c.id) ||
-        c.id === activeDragClientId,
-    );
+    const kept = keptRef.current;
+    const prevIds = prevIdsRef.current;
+    if (prevIds && prevIds.size > 0) {
+      for (const c of clients) if (!prevIds.has(c.id)) kept.add(c.id);
+    }
+    prevIdsRef.current = new Set(clients.map((c) => c.id));
+    const next =
+      clients.length <= visibleCount
+        ? clients
+        : clients.filter(
+            (c, i) =>
+              i < visibleCount ||
+              kept.has(c.id) ||
+              selectedClientIds.has(c.id) ||
+              dragBatchIds.has(c.id) ||
+              c.id === activeDragClientId,
+          );
+    for (const c of next) kept.add(c.id);
+    // Same cards in the same order: reuse the array so SortableContext doesn't redraw them all.
+    const prev = shownRef.current;
+    if (prev.length === next.length && prev.every((c, i) => c === next[i])) return prev;
+    shownRef.current = next;
+    return next;
   }, [clients, visibleCount, selectedClientIds, dragBatchIds, activeDragClientId]);
   const hiddenCount = clients.length - shownClients.length;
   // A new items array makes SortableContext re-render every card in the column.

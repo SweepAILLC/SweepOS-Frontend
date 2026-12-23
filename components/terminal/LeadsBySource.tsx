@@ -35,10 +35,15 @@ export default function LeadsBySource({ onLoadComplete }: LeadsBySourceProps = {
   const winRef = useRef(win);
   winRef.current = win;
   const cacheKeyRef = useRef('');
+  // Drops a response from an older load (an earlier date range that finished late).
+  const loadGenRef = useRef(0);
   cacheKeyRef.current = `${CACHE_KEYS.TERMINAL_LEADS_BY_SOURCE}:${winKey}`;
 
   useEffect(() => {
     initialLoadDone.current = false;
+    // Invalidate any load still running for the previous range right away, not when the
+    // deferred load below starts, so a late answer can't land under this range.
+    loadGenRef.current += 1;
     const run = () => void loadLeadSources(false, true);
     if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
       const id = window.requestIdleCallback(run, { timeout: 2500 });
@@ -97,15 +102,14 @@ export default function LeadsBySource({ onLoadComplete }: LeadsBySourceProps = {
     }
   }, [loading, leadSources.length, animatePie]);
 
-  // Drops a response from an older load (an earlier date range that finished late).
-  const loadGenRef = useRef(0);
   const loadLeadSources = async (forceRefresh = false, showLoading = false) => {
     const gen = ++loadGenRef.current;
+    const cacheKey = cacheKeyRef.current;
     try {
       if (showLoading || !initialLoadDone.current) setLoading(true);
 
       if (!forceRefresh) {
-        const cached = cache.get<LeadSource[]>(cacheKeyRef.current);
+        const cached = cache.get<LeadSource[]>(cacheKey);
         if (cached?.length) {
           setLeadSources(cached);
           initialLoadDone.current = true;
@@ -179,12 +183,12 @@ export default function LeadsBySource({ onLoadComplete }: LeadsBySourceProps = {
 
       if (gen !== loadGenRef.current) return;
       setLeadSources(sources);
-      cache.set(cacheKeyRef.current, sources, TERMINAL_CACHE_TTL_MS);
+      cache.set(cacheKey, sources, TERMINAL_CACHE_TTL_MS);
       initialLoadDone.current = true;
     } catch (error) {
       console.error('Failed to load lead sources:', error);
     } finally {
-      setLoading(false);
+      if (gen === loadGenRef.current) setLoading(false);
       if (!hasCalledOnLoadComplete.current && onLoadComplete) {
         hasCalledOnLoadComplete.current = true;
         onLoadComplete();
