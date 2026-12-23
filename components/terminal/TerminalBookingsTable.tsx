@@ -13,6 +13,8 @@ import ClientSearchCombobox from '@/components/client/ClientSearchCombobox';
 import { deduplicateClientsForAssign } from '@/lib/clientBoardSearch';
 import type { Client } from '@/types/client';
 import { ListSkeleton, PremiumReveal, TableSkeletonPremium } from '@/components/ui/PremiumMotion';
+import Button from '@/components/ui/primitives/Button';
+import Tabs from '@/components/ui/primitives/Tabs';
 
 type BookingsTab = 'upcoming' | 'past';
 
@@ -122,24 +124,20 @@ export default function TerminalBookingsTable() {
       <div className="flex flex-wrap items-center justify-between gap-2 mb-4 shrink-0">
         <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Bookings</h3>
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setShowManualBookingModal(true)}
-            className="px-3 py-1.5 text-sm font-medium rounded-md glass-button neon-glow"
-          >
-            Add manual booking
-          </button>
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="sm"
             onClick={() => {
               setEventTypesRefreshKey((k) => k + 1);
               void refreshSyncedCalendar({ force: true });
             }}
-            disabled={bookingsLoading}
-            className="inline-flex items-center gap-1.5 px-3 py-1 text-sm font-medium rounded-md glass-button-secondary hover:bg-white/20 disabled:opacity-60"
+            loading={bookingsLoading}
           >
-            {bookingsLoading ? 'Refreshing…' : 'Refresh'}
-          </button>
+            Refresh
+          </Button>
+          <Button variant="primary" size="sm" onClick={() => setShowManualBookingModal(true)}>
+            Add manual booking
+          </Button>
         </div>
       </div>
 
@@ -153,38 +151,44 @@ export default function TerminalBookingsTable() {
         <p className="text-sm text-red-600 dark:text-red-400 mb-2 shrink-0">{bookingsError}</p>
       )}
 
+      {/* Which event types count as sales calls is set once, so it stays folded away. */}
       {(connectedProvider === 'calcom' || connectedProvider === 'calendly') && (
-        <CalendarEventTypeNodes
-          provider={connectedProvider}
-          refreshKey={eventTypesRefreshKey}
-          compact
-          onSalesCallChanged={() => void refreshSyncedCalendar({ force: true })}
-          className="mb-4 pb-4 border-b border-gray-200/80 dark:border-white/10 shrink-0"
-        />
+        <details className="group mb-4 shrink-0 rounded-lg border border-gray-200 dark:border-white/10">
+          <summary className="flex cursor-pointer select-none list-none items-center gap-2 px-3 py-2 text-sm font-medium text-gray-700 dark:text-gray-300">
+            <svg className="h-4 w-4 transition-transform group-open:rotate-90" viewBox="0 0 20 20" fill="currentColor" aria-hidden>
+              <path fillRule="evenodd" d="M7.21 14.77a.75.75 0 01.02-1.06L11.17 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z" clipRule="evenodd" />
+            </svg>
+            Sales call setup
+            <span className="font-normal text-xs text-gray-500 dark:text-gray-400">
+              Which event types count toward close and show-up rates
+            </span>
+          </summary>
+          <CalendarEventTypeNodes
+            provider={connectedProvider}
+            refreshKey={eventTypesRefreshKey}
+            compact
+            onSalesCallChanged={() => void refreshSyncedCalendar({ force: true })}
+            className="px-3 pb-3"
+          />
+        </details>
       )}
 
-      <div className="mb-4 border-b border-white/10 shrink-0">
-        <div className="flex space-x-1">
-          {(['upcoming', 'past'] as const).map((tab) => (
-            <button
-              key={tab}
-              type="button"
-              onClick={() => setBookingsTab(tab)}
-              className={`px-4 py-2 text-sm font-medium rounded-t-md transition-colors ${
-                bookingsTab === tab
-                  ? 'bg-primary-500 text-white border-b-2 border-primary-500'
-                  : 'text-gray-700 dark:text-gray-300 hover:bg-white/10'
-              }`}
-            >
-              {tab === 'upcoming' ? 'Upcoming' : 'Past'}
-            </button>
-          ))}
-          {bookingsTab === 'upcoming' && dateRange ? (
-            <span className="ml-auto self-center text-[11px] text-gray-500 dark:text-gray-400" title="Upcoming bookings aren't filtered by the date range">
-              Next up · not date-filtered
-            </span>
-          ) : null}
-        </div>
+      <div className="mb-4 flex items-end gap-3 shrink-0">
+        <Tabs
+          items={[
+            { key: 'upcoming', label: 'Upcoming' },
+            { key: 'past', label: 'Past' },
+          ]}
+          value={bookingsTab}
+          onChange={setBookingsTab}
+          label="Bookings"
+          className="flex-1"
+        />
+        {bookingsTab === 'upcoming' && dateRange ? (
+          <span className="pb-2 text-xs text-gray-500 dark:text-gray-400" title="Upcoming bookings aren't filtered by the date range">
+            Not date-filtered
+          </span>
+        ) : null}
       </div>
 
       <div className="min-h-0">
@@ -232,7 +236,11 @@ export default function TerminalBookingsTable() {
                         : undefined
                     }
                   >
-                    <td className="px-3 py-2 text-sm">{row.title || 'Untitled'}</td>
+                    <td className="px-3 py-2 text-sm min-w-[12rem] max-w-[20rem]">
+                      <span className="line-clamp-2" title={row.title || undefined}>
+                        {row.title || 'Untitled'}
+                      </span>
+                    </td>
                     <td className="px-3 py-2 text-sm whitespace-nowrap">
                       {row.start_time ? formatDateTime(row.start_time) : '—'}
                     </td>

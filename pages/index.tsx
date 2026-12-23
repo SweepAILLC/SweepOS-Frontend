@@ -489,6 +489,8 @@ export default function Dashboard() {
           // Keep ?sub=… for Sales Data (Sales Dashboard | Call Library) and the &call=… preselect.
         } else if (tabValue === 'sweep_setter' && typeof router.query.thread === 'string') {
           // Keep ?thread=<id> for the inbox (evidence chips link to a DM thread); the inbox clears it.
+        } else if (tabValue === 'terminal' && subParam) {
+          // Keep ?sub=money|bookings for Home's sections.
         } else if (tabValue === 'org_portal' && subParam) {
           // Keep ?sub=roadmap|learning|book_call for the consulting Program.
         } else {

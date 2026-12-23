@@ -1,14 +1,17 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
+import { useRouter } from 'next/router';
 import TerminalUnifiedTrendChart from '@/components/terminal/TerminalUnifiedTrendChart';
 import UpcomingAppointmentsList from '@/components/terminal/UpcomingAppointmentsList';
 import TerminalKpiRow from '@/components/terminal/TerminalKpiRow';
 import TerminalFinanceCollapsibles from '@/components/terminal/TerminalFinanceCollapsibles';
 import TerminalBookingsTable from '@/components/terminal/TerminalBookingsTable';
+import Tabs from '@/components/ui/primitives/Tabs';
 import { PremiumReveal } from '@/components/ui/PremiumMotion';
 import { TERMINAL_STAGGER } from '@/lib/premiumMotion';
+import { parseHomeSub, type HomeSub } from '@/lib/navSubs';
 import { TerminalCalendarProvider } from '@/contexts/TerminalCalendarContext';
 import { DateRangeProvider } from '@/contexts/DateRangeContext';
 import PageDateRange from '@/components/ui/PageDateRange';
@@ -36,66 +39,27 @@ interface TerminalDashboardProps {
   showPriorities?: boolean;
 }
 
-const sectionChevron = (
-  <svg className="w-4 h-4 transition-transform group-open:rotate-180" viewBox="0 0 20 20" fill="currentColor" aria-hidden>
-    <path
-      fillRule="evenodd"
-      d="M5.23 7.21a.75.75 0 011.06.02L10 10.94l3.71-3.71a.75.75 0 111.08 1.04l-4.25 4.25a.75.75 0 01-1.06 0L5.21 8.27a.75.75 0 01.02-1.06z"
-      clipRule="evenodd"
-    />
-  </svg>
-);
+/** Home is three sections under one date range, so no single screen runs thousands of pixels. */
+const HOME_SECTIONS: ReadonlyArray<{ key: HomeSub; label: string }> = [
+  { key: 'overview', label: 'Overview' },
+  { key: 'money', label: 'Money' },
+  { key: 'bookings', label: 'Bookings' },
+];
 
-const sectionToggleClass =
-  'inline-flex items-center justify-center w-8 h-8 rounded-md border border-blue-200 bg-blue-100 text-blue-700 shadow-sm hover:bg-blue-200 dark:border-blue-400/35 dark:bg-blue-500/20 dark:text-blue-200 dark:shadow-none dark:hover:bg-blue-500/30 transition-colors';
-
-function TerminalFinanceBookingsRow() {
-  const bookingsRef = useRef<HTMLDivElement>(null);
-  const [bookingsColumnHeight, setBookingsColumnHeight] = useState<number | undefined>();
-
-  useEffect(() => {
-    const el = bookingsRef.current;
-    if (!el) return;
-
-    const mq = window.matchMedia('(min-width: 1024px)');
-
-    const syncHeight = () => {
-      if (!mq.matches) {
-        setBookingsColumnHeight(undefined);
-        return;
-      }
-      setBookingsColumnHeight(el.offsetHeight);
-    };
-
-    const ro = new ResizeObserver(syncHeight);
-    ro.observe(el);
-    mq.addEventListener('change', syncHeight);
-    syncHeight();
-
-    return () => {
-      ro.disconnect();
-      mq.removeEventListener('change', syncHeight);
-    };
-  }, []);
-
-  return (
-    <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-4 sm:gap-6 min-w-0 lg:items-start">
-      <div
-        className="min-w-0 flex flex-col"
-        style={bookingsColumnHeight != null ? { minHeight: bookingsColumnHeight } : undefined}
-      >
-        <TerminalFinanceCollapsibles bookingsColumnHeight={bookingsColumnHeight} />
-      </div>
-      <div ref={bookingsRef} className="min-w-0 flex flex-col">
-        <TerminalBookingsTable />
-      </div>
-    </div>
-  );
-}
-
-export default function TerminalDashboard({ showPriorities = true }: TerminalDashboardProps) {
+export default function TerminalDashboard(_props: TerminalDashboardProps) {
   const { setLoading: setGlobalLoading } = useLoading();
+  const router = useRouter();
   const initialSyncStarted = useRef(false);
+
+  // ?tab=terminal&sub=money|bookings; Overview keeps the bare URL.
+  const section = parseHomeSub(router.query.tab === 'terminal' ? router.query.sub : undefined);
+  const openSection = (next: HomeSub) => {
+    void router.replace(
+      next === 'overview' ? { pathname: '/' } : { pathname: '/', query: { tab: 'terminal', sub: next } },
+      undefined,
+      { shallow: true }
+    );
+  };
 
   useEffect(() => {
     setGlobalLoading(false);
@@ -160,7 +124,7 @@ export default function TerminalDashboard({ showPriorities = true }: TerminalDas
     <DateRangeProvider storageKey="terminal" defaultPreset="this_month">
     <TerminalCalendarProvider>
       <div className="space-y-4 sm:space-y-6 min-w-0 max-w-full">
-        {/* One date range for the whole Terminal — every metric, chart and table below follows it. */}
+        {/* One date range for all of Home: every metric, chart and table follows it. */}
         <div className="flex flex-wrap items-start justify-between gap-3 min-w-0">
           <h2 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-gray-100 truncate min-w-0">
             Home
@@ -168,34 +132,57 @@ export default function TerminalDashboard({ showPriorities = true }: TerminalDas
           <PageDateRange />
         </div>
 
-        {/* Key metrics first, right under the date filter they follow */}
-        <PremiumReveal delayMs={TERMINAL_STAGGER.kpiRow}>
-          <TerminalKpiRow />
-        </PremiumReveal>
+        <Tabs
+          items={HOME_SECTIONS}
+          value={section}
+          onChange={openSection}
+          label="Home sections"
+          idPrefix="home-tab"
+          panelIdPrefix="home-panel"
+        />
 
-        {/* Row 1: unified chart + upcoming appointments + leads by source */}
-        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-4 sm:gap-6 min-w-0 lg:items-start">
-          <PremiumReveal delayMs={TERMINAL_STAGGER.heroChart}>
-            <TerminalUnifiedTrendChart />
-          </PremiumReveal>
-          <div className="flex flex-col gap-4 min-w-0">
-            <PremiumReveal delayMs={TERMINAL_STAGGER.sidebar} className="glass-card p-4 min-w-0">
-              <h3 className="text-sm font-semibold text-gray-900 dark:text-gray-100 mb-3 flex items-baseline justify-between gap-2">
-                Upcoming Appointments
-                <span className="text-[10px] font-normal text-gray-500 dark:text-gray-400">Next up · not date-filtered</span>
-              </h3>
-              <UpcomingAppointmentsList />
-            </PremiumReveal>
-            <PremiumReveal delayMs={TERMINAL_STAGGER.sidebar + 40}>
-              <LeadsBySource />
-            </PremiumReveal>
-          </div>
+        <div
+          id={`home-panel-${section}`}
+          role="tabpanel"
+          aria-labelledby={`home-tab-${section}`}
+          className="space-y-4 sm:space-y-6 min-w-0"
+        >
+          {section === 'overview' && (
+            <>
+              <PremiumReveal delayMs={TERMINAL_STAGGER.kpiRow}>
+                <TerminalKpiRow />
+              </PremiumReveal>
+
+              <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-4 sm:gap-6 min-w-0 lg:items-start">
+                <PremiumReveal delayMs={TERMINAL_STAGGER.heroChart}>
+                  <TerminalUnifiedTrendChart />
+                </PremiumReveal>
+                <div className="flex flex-col gap-4 min-w-0">
+                  <PremiumReveal delayMs={TERMINAL_STAGGER.sidebar} className="glass-card p-4 min-w-0">
+                    <div className="mb-3 flex items-baseline justify-between gap-2">
+                      <h3 className="text-sm font-semibold text-gray-900 dark:text-gray-100">Next up</h3>
+                      <button
+                        type="button"
+                        onClick={() => openSection('bookings')}
+                        className="text-xs font-medium text-blue-600 hover:underline dark:text-blue-400"
+                      >
+                        All bookings
+                      </button>
+                    </div>
+                    <UpcomingAppointmentsList />
+                  </PremiumReveal>
+                  <PremiumReveal delayMs={TERMINAL_STAGGER.sidebar + 40}>
+                    <LeadsBySource />
+                  </PremiumReveal>
+                </div>
+              </div>
+            </>
+          )}
+
+          {section === 'money' && <TerminalFinanceCollapsibles />}
+
+          {section === 'bookings' && <TerminalBookingsTable />}
         </div>
-
-        {/* Row 3: finance collapsibles + bookings table */}
-        <PremiumReveal delayMs={TERMINAL_STAGGER.financeRow}>
-          <TerminalFinanceBookingsRow />
-        </PremiumReveal>
       </div>
     </TerminalCalendarProvider>
     </DateRangeProvider>

@@ -495,7 +495,8 @@ export default function TerminalFinanceCollapsibles({
   );
 
   return (
-    <div className="flex flex-col gap-3 min-w-0">
+    // Home → Money gives these the full width: stacked, or side by side on very wide screens.
+    <div className="grid grid-cols-1 2xl:grid-cols-2 gap-4 sm:gap-6 items-start min-w-0">
       <details className="group glass-card overflow-hidden min-w-0" open>
         <summary className="cursor-pointer select-none list-none flex items-center gap-2 p-3 sm:p-4 min-w-0 shrink-0">
           <span className={sectionToggleClass}>{sectionChevron}</span>
