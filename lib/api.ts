@@ -3451,15 +3451,6 @@ class ApiClient {
   }
 
   /** Same shape as getCalendarSalesCloseRate; all orgs combined (admin only). Owner Health tab KPI. */
-  async getPlatformCalendarSalesCloseRate() {
-    const response = await this.client.get('/integrations/calendar/platform-sales-close-rate');
-    return response.data as {
-      all_time: { total_sales_calls: number; closed_count: number; close_rate_pct: number };
-      last_30d: { total_sales_calls: number; closed_count: number; close_rate_pct: number };
-    };
-  }
-
-  /** Monthly show-up % vs sales close % for the current org (Calendar tab). */
   async getCalendarMonthlyCoachingMetrics() {
     const response = await this.client.get('/clients/calendar/monthly-coaching-metrics');
     return response.data as {

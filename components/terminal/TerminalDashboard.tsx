@@ -202,7 +202,8 @@ export default function TerminalDashboard({ canOpenSales = false }: TerminalDash
                 </PremiumReveal>
               </div>
 
-              <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-4 sm:gap-6 min-w-0">
+              {/* Min height keeps Leads by Source readable while the snapshot loads or is empty. */}
+              <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:min-h-[22rem] gap-4 sm:gap-6 min-w-0">
                 <PremiumReveal delayMs={TERMINAL_STAGGER.heroChart + 40} className="min-w-0">
                   <HomeKpiSnapshot canOpenSales={canOpenSales} className="h-full" />
                 </PremiumReveal>
