@@ -1918,11 +1918,16 @@ export default function ClientKanbanBoard({
               </div>
             ) : null}
           </div>
-          {boardView === 'kanban' ? (
-            <p
-              className="text-xs text-gray-500 dark:text-gray-400 leading-snug max-w-xl"
-              title="Tags match any selection. Balance due adds clients who paid less than the offer total. Counts cover the full board."
-            >
+          {selectedInsightTags.size > 0 || balanceDueFilter ? (
+            // Shown only while a rule-based filter is on, in both views, so touch and keyboard
+            // users can read how the filter matches.
+            <p className="text-xs text-gray-500 dark:text-gray-400 leading-snug max-w-xl">
+              {selectedInsightTags.size > 0 ? 'Tags match any selection. ' : ''}
+              {balanceDueFilter ? 'Balance due shows clients who paid less than the offer total. ' : ''}
+              Column counts cover the full board.
+            </p>
+          ) : boardView === 'kanban' ? (
+            <p className="text-xs text-gray-500 dark:text-gray-400 leading-snug max-w-xl">
               Drag across empty board space to select cards; hold Shift to add.
             </p>
           ) : null}
