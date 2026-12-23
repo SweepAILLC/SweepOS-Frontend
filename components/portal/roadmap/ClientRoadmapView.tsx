@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { requestOpenSop } from '@/components/portal/PortalSopDrawer';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import {
   CONTENT_RATE_KEYS,
   PACE_LABEL,
@@ -247,6 +248,10 @@ export default function ClientRoadmapView({
   const [newTask, setNewTask] = useState('');
   const [newGoal, setNewGoal] = useState('');
   const [note, setNote] = useState('');
+  // Delete confirm: a task or a month goal, held until the user confirms.
+  const [pendingDelete, setPendingDelete] = useState<
+    { kind: 'task'; id: string; label: string } | { kind: 'goal'; id: string; label: string } | null
+  >(null);
 
   const load = useCallback(
     async (wk: string | null) => {
@@ -427,7 +432,7 @@ export default function ClientRoadmapView({
           </button>
         ) : null}
         {t.source === 'client' || coach ? (
-          <button type="button" onClick={() => run(() => deleteTask(t.id, orgId))} disabled={busy} className="text-gray-400 hover:text-red-500 text-xs opacity-0 group-hover:opacity-100 focus:opacity-100" aria-label={`Delete "${t.title}"`}>
+          <button type="button" onClick={() => setPendingDelete({ kind: 'task', id: t.id, label: t.title })} disabled={busy} className="text-gray-400 hover:text-red-500 text-xs opacity-0 group-hover:opacity-100 focus:opacity-100 [@media(hover:none)]:opacity-100" aria-label={`Delete "${t.title}"`}>
             ✕
           </button>
         ) : null}
@@ -822,7 +827,7 @@ export default function ClientRoadmapView({
                         <Inline value={g.text} editable={editLive} maxLength={300} onSave={(v) => saveGoals(v ? month.intangible_goals.map((x) => (x.id === g.id ? { ...x, text: v } : x)) : month.intangible_goals.filter((x) => x.id !== g.id))} />
                       </span>
                       {editLive ? (
-                        <button type="button" onClick={() => saveGoals(month.intangible_goals.filter((x) => x.id !== g.id))} className="text-xs text-gray-400 hover:text-red-500 opacity-0 group-hover:opacity-100 focus:opacity-100" aria-label={`Remove goal "${g.text}"`}>
+                        <button type="button" onClick={() => setPendingDelete({ kind: 'goal', id: g.id, label: g.text })} disabled={busy} className="text-xs text-gray-400 hover:text-red-500 opacity-0 group-hover:opacity-100 focus:opacity-100 [@media(hover:none)]:opacity-100" aria-label={`Remove goal "${g.text}"`}>
                           ✕
                         </button>
                       ) : null}
@@ -995,6 +1000,25 @@ export default function ClientRoadmapView({
           ) : null}
         </div>
       </div>
+      <ConfirmDialog
+        isOpen={pendingDelete !== null}
+        onClose={() => setPendingDelete(null)}
+        variant="danger"
+        busy={busy}
+        title={pendingDelete?.kind === 'goal' ? 'Remove this goal?' : 'Delete this task?'}
+        description={pendingDelete ? `\u201c${pendingDelete.label}\u201d will be removed from the roadmap.` : undefined}
+        confirmLabel={pendingDelete?.kind === 'goal' ? 'Remove goal' : 'Delete task'}
+        onConfirm={async () => {
+          const target = pendingDelete;
+          if (!target) return;
+          if (target.kind === 'task') {
+            await run(() => deleteTask(target.id, orgId));
+          } else if (month.intangible_goals.some((x) => x.id === target.id)) {
+            await saveGoals(month.intangible_goals.filter((x) => x.id !== target.id));
+          }
+          setPendingDelete(null);
+        }}
+      />
     </div>
   );
 }
