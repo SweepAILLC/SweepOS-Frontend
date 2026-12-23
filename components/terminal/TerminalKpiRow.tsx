@@ -63,7 +63,7 @@ function KpiTile({
   now?: boolean;
 }) {
   return (
-    <div className="bg-gray-50 dark:bg-gray-700/50 rounded-md px-2 py-1.5 sm:px-2.5 sm:py-2 min-w-0 overflow-hidden">
+    <div className="h-full bg-gray-50 dark:bg-gray-700/50 rounded-md px-2 py-1.5 sm:px-2.5 sm:py-2 min-w-0 overflow-hidden">
       <div className="flex items-baseline gap-1 min-w-0">
         <div className="text-sm sm:text-base font-bold text-gray-900 dark:text-gray-100 tabular-nums truncate min-w-0 leading-tight">
           {value}
@@ -396,7 +396,7 @@ export default function TerminalKpiRow() {
             },
           ] as const
         ).map((item, i) => (
-          <PremiumReveal key={item.key} delayMs={i * COLUMN_STAGGER_MS}>
+          <PremiumReveal key={item.key} delayMs={i * COLUMN_STAGGER_MS} className="h-full">
             {item.tile}
           </PremiumReveal>
         ))}
