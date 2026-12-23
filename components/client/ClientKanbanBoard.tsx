@@ -2178,14 +2178,18 @@ const KanbanColumn = memo(function KanbanColumn({
   // sortable with its own listeners) made the board tens of thousands of pixels and slow to
   // drag. The count, the column email and the filters still use every client in the column;
   // selected and dragged cards past the window stay drawn so a batch never loses a card.
-  // A card the column has already drawn, or one that just arrived (a drop, a bulk move, a
-  // new client), stays drawn even when the column's sort puts it past the window, so a moved
-  // or unpinned card never vanishes from view. Search or a filter change starts over.
+  // A card that just arrived (a drop, a bulk move, a new client) or was pinned/unpinned here
+  // stays drawn even when the column's sort puts it past the window, so a card the user just
+  // acted on never vanishes. Only those are kept, so re-sorts (tags or scores arriving) don't
+  // grow the drawn set. Search or a filter change starts over.
   const [visibleCount, setVisibleCount] = useState(KANBAN_COLUMN_PAGE);
   const keptRef = useRef<Set<string>>(new Set());
   const prevIdsRef = useRef<Set<string> | null>(null);
   const shownRef = useRef<Client[]>([]);
+  const [pinTick, setPinTick] = useState(0);
   const [lastResetKey, setLastResetKey] = useState(windowResetKey);
+  // On the render that notices a new filter, visibleCount has not reset yet; use page one.
+  const effectiveCount = lastResetKey !== windowResetKey ? KANBAN_COLUMN_PAGE : visibleCount;
   if (lastResetKey !== windowResetKey) {
     setLastResetKey(windowResetKey);
     setVisibleCount(KANBAN_COLUMN_PAGE);
@@ -2200,23 +2204,34 @@ const KanbanColumn = memo(function KanbanColumn({
     }
     prevIdsRef.current = new Set(clients.map((c) => c.id));
     const next =
-      clients.length <= visibleCount
+      clients.length <= effectiveCount
         ? clients
         : clients.filter(
             (c, i) =>
-              i < visibleCount ||
+              i < effectiveCount ||
               kept.has(c.id) ||
               selectedClientIds.has(c.id) ||
               dragBatchIds.has(c.id) ||
               c.id === activeDragClientId,
           );
-    for (const c of next) kept.add(c.id);
     // Same cards in the same order: reuse the array so SortableContext doesn't redraw them all.
     const prev = shownRef.current;
     if (prev.length === next.length && prev.every((c, i) => c === next[i])) return prev;
     shownRef.current = next;
     return next;
-  }, [clients, visibleCount, selectedClientIds, dragBatchIds, activeDragClientId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- pinTick re-reads keptRef after a pin change
+  }, [clients, effectiveCount, selectedClientIds, dragBatchIds, activeDragClientId, pinTick]);
+  const handlePinChange = useMemo(
+    () =>
+      onPriorityPinChange
+        ? (client: Client) => {
+            keptRef.current.add(client.id);
+            setPinTick((t) => t + 1);
+            return onPriorityPinChange(client);
+          }
+        : undefined,
+    [onPriorityPinChange],
+  );
   const hiddenCount = clients.length - shownClients.length;
   // A new items array makes SortableContext re-render every card in the column.
   const itemIds = useMemo(() => shownClients.map((c) => c.id), [shownClients]);
@@ -2270,7 +2285,7 @@ const KanbanColumn = memo(function KanbanColumn({
                 isLeadColumn={isLeadColumn}
                 isAccountColumn={accountColumn}
                 onDialedChange={onDialedChange}
-                onPriorityPinChange={onPriorityPinChange}
+                onPriorityPinChange={handlePinChange}
               />
             ))}
           </div>
