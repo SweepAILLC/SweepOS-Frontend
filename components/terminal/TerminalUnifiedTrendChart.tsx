@@ -367,8 +367,14 @@ export default function TerminalUnifiedTrendChart() {
       return;
     }
 
-    if (!animateChart) {
+    // Home keeps Overview mounted behind Money/Bookings; a reveal nobody can see would
+    // re-render the chart ~30 times a second, so a hidden chart draws its final frame.
+    const hidden =
+      document.visibilityState !== 'visible' ||
+      (containerRef.current != null && containerRef.current.offsetParent === null);
+    if (!animateChart || hidden) {
       setRevealProgress(1);
+      if (animateChart) setAnimateChart(false);
       return;
     }
 

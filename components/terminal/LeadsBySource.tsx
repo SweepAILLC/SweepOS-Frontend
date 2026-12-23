@@ -52,14 +52,42 @@ export default function LeadsBySource({ onLoadComplete }: LeadsBySourceProps = {
   // Live polling: avoid forceRefresh, which would refetch analytics for every funnel.
   // A cache miss costs 1 + one request per funnel, so a browser tab nobody is looking at
   // (or Home with Overview hidden behind Money/Bookings) skips the tick.
+  // A skipped tick is made up as soon as the card is seen again (browser tab back in front,
+  // or Overview opened), so the card is never more than one interval stale when visible.
   const pollRootRef = useRef<HTMLDivElement>(null);
+  const missedTickRef = useRef(false);
   useEffect(() => {
+    const isSeen = () =>
+      document.visibilityState === 'visible' &&
+      !(pollRootRef.current && pollRootRef.current.offsetParent === null);
+    const catchUp = () => {
+      if (missedTickRef.current && isSeen()) {
+        missedTickRef.current = false;
+        void loadLeadSources(false, false);
+      }
+    };
     const interval = setInterval(() => {
-      if (document.visibilityState !== 'visible') return;
-      if (pollRootRef.current && pollRootRef.current.offsetParent === null) return;
+      if (!isSeen()) {
+        missedTickRef.current = true;
+        return;
+      }
       void loadLeadSources(false, false);
     }, 60 * 1000);
-    return () => clearInterval(interval);
+    const onVis = () => catchUp();
+    document.addEventListener('visibilitychange', onVis);
+    // Fires when the hidden Overview panel is shown again (display:none toggles intersection).
+    const io =
+      typeof IntersectionObserver !== 'undefined' && pollRootRef.current
+        ? new IntersectionObserver((entries) => {
+            if (entries.some((e) => e.isIntersecting)) catchUp();
+          })
+        : null;
+    if (io && pollRootRef.current) io.observe(pollRootRef.current);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVis);
+      io?.disconnect();
+    };
   }, []);
 
   useEffect(() => {
@@ -69,7 +97,10 @@ export default function LeadsBySource({ onLoadComplete }: LeadsBySourceProps = {
     }
   }, [loading, leadSources.length, animatePie]);
 
+  // Drops a response from an older load (an earlier date range that finished late).
+  const loadGenRef = useRef(0);
   const loadLeadSources = async (forceRefresh = false, showLoading = false) => {
+    const gen = ++loadGenRef.current;
     try {
       if (showLoading || !initialLoadDone.current) setLoading(true);
 
@@ -146,6 +177,7 @@ export default function LeadsBySource({ onLoadComplete }: LeadsBySourceProps = {
         .sort((a, b) => b.visitors - a.visitors)
         .slice(0, 10);
 
+      if (gen !== loadGenRef.current) return;
       setLeadSources(sources);
       cache.set(cacheKeyRef.current, sources, TERMINAL_CACHE_TTL_MS);
       initialLoadDone.current = true;
