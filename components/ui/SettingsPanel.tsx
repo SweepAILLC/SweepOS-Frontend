@@ -39,6 +39,8 @@ const SIDEBAR_ITEMS: { id: SettingsSection; label: string; adminOnly?: boolean }
 
 interface SettingsPanelProps {
   isOwner?: boolean;
+  /** Whether the Owner tab exists for this user (main-org owners only); drives the tour. */
+  showOwnerTab?: boolean;
   consultingTier?: string | null;
   isSystemOwner?: boolean;
   userRole?: string;
@@ -47,6 +49,7 @@ interface SettingsPanelProps {
 
 export default function SettingsPanel({
   isOwner = false,
+  showOwnerTab = false,
   consultingTier = null,
   isSystemOwner = false,
   userRole: userRoleProp,
@@ -445,7 +448,7 @@ export default function SettingsPanel({
                   type="button"
                   onClick={() =>
                     startOnboardingTour(
-                      { isOwner, userRole: currentUserRole, consultingTier, isSystemOwner },
+                      { isOwner: showOwnerTab, userRole: currentUserRole, consultingTier, isSystemOwner },
                       { onNavigateToTab }
                     )
                   }

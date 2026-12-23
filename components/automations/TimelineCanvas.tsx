@@ -271,6 +271,8 @@ export default function TimelineCanvas({
   const [addingAt, setAddingAt] = useState<string | null>(null);
   const [addError, setAddError] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<AutomationRule | null>(null);
+  /** Last step asked about, so the dialog keeps its text while it fades out. */
+  const [lastDeleteLabel, setLastDeleteLabel] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [addSlot, setAddSlot] = useState<{
     triggerKind: 'booking' | 'payment' | 'win' | 'offboarding';
@@ -435,7 +437,10 @@ export default function TimelineCanvas({
             )}
             <button
               type="button"
-              onClick={() => setPendingDelete(rule)}
+              onClick={() => {
+                setLastDeleteLabel(shortLabelForRule(rule));
+                setPendingDelete(rule);
+              }}
               className="absolute -right-2 -top-2 z-10 rounded-full bg-white dark:bg-gray-900 ring-1 ring-red-500/30 px-2 py-0.5 text-xs font-medium text-red-600 opacity-0 group-hover/node:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 hover:bg-red-50 dark:hover:bg-red-950/40 transition-opacity"
               title="Remove this step"
               aria-label={`Remove step: ${shortLabelForRule(rule)}`}
@@ -679,11 +684,7 @@ export default function TimelineCanvas({
         isOpen={pendingDelete != null}
         onClose={() => setPendingDelete(null)}
         title="Remove this step?"
-        description={
-          pendingDelete
-            ? `"${shortLabelForRule(pendingDelete)}" is removed from this flow, including its email content and timing. This can't be undone.`
-            : undefined
-        }
+        description={`"${lastDeleteLabel}" is removed from this flow, including its email content and timing. This can't be undone.`}
         confirmLabel="Remove step"
         variant="danger"
         busy={deleting}

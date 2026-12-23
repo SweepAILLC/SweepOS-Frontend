@@ -788,6 +788,7 @@ export default function Dashboard() {
               <h2 className="text-2xl font-bold text-gray-900 dark:text-gray-100 mb-6">Settings</h2>
               <SettingsPanel
                 isOwner={isOwner}
+                showOwnerTab={showOwnerPanel}
                 userRole={userRole}
                 consultingTier={consultingTier}
                 isSystemOwner={isSystemOwner}

@@ -77,6 +77,8 @@ export default function ContentStudioPanel() {
   const bundlePollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   /** When the current waiting-for-a-bundle poll began (null = not polling). */
   const bundlePollStartRef = useRef<number | null>(null);
+  /** The 2-minute wait ran out; no more polling until the user leaves or regenerates. */
+  const bundleWaitExpiredRef = useRef(false);
 
   const applyBootstrap = useCallback((data: ContentStudioBootstrap) => {
     setSalesPlaybookSource(data.sales_playbook?.source === 'fathom' ? 'fathom' : 'default');
@@ -125,11 +127,16 @@ export default function ContentStudioPanel() {
   }, [showsBootstrap, applyBootstrap, loadBootstrap, setGlobalLoading]);
 
   // Poll while bundle regenerating or stale version — only on Content Engine, and only
-  // while the browser tab is visible.
+  // while the browser tab is visible. Depends on the bundle's version, not the object:
+  // every fetch parses a new object, which would otherwise restart the poll each time.
+  const bundleVersion = contentBundle ? contentBundle.version : null;
   useEffect(() => {
+    // Leaving Content Engine or starting a regenerate opens a fresh 2-minute wait.
+    if (!showsBootstrap || conceptRegenPending) bundleWaitExpiredRef.current = false;
     const needsPoll =
       showsBootstrap &&
-      (conceptRegenPending || (contentBundle != null && contentBundle.version < 7) || !contentBundle);
+      !bundleWaitExpiredRef.current &&
+      (conceptRegenPending || bundleVersion == null || bundleVersion < 7);
     if (!needsPoll) {
       if (bundlePollRef.current) {
         clearInterval(bundlePollRef.current);
@@ -149,6 +156,7 @@ export default function ContentStudioPanel() {
         bundlePollStartRef.current != null &&
         Date.now() - bundlePollStartRef.current > BUNDLE_WAIT_MAX_MS
       ) {
+        bundleWaitExpiredRef.current = true;
         if (bundlePollRef.current) clearInterval(bundlePollRef.current);
         bundlePollRef.current = null;
         // One last look, so a bundle that finished while the tab was hidden still shows.
@@ -163,7 +171,7 @@ export default function ContentStudioPanel() {
         bundlePollRef.current = null;
       }
     };
-  }, [showsBootstrap, conceptRegenPending, contentBundle, loadBootstrap]);
+  }, [showsBootstrap, conceptRegenPending, bundleVersion, loadBootstrap]);
 
   const handleReanalyze = useCallback(async () => {
     setReanalyzeBusy(true);
