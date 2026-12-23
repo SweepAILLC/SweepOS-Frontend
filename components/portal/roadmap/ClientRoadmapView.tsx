@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { requestOpenSop } from '@/components/portal/PortalSopDrawer';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import {
@@ -252,6 +252,12 @@ export default function ClientRoadmapView({
   const [pendingDelete, setPendingDelete] = useState<
     { kind: 'task'; id: string; label: string } | { kind: 'goal'; id: string; label: string } | null
   >(null);
+  // Last target, so the dialog keeps its text while it fades out after closing.
+  const [lastDelete, setLastDelete] = useState<{ kind: 'task' | 'goal'; label: string }>({ kind: 'task', label: '' });
+  const deleteInFlight = useRef(false);
+  useEffect(() => {
+    if (pendingDelete) setLastDelete({ kind: pendingDelete.kind, label: pendingDelete.label });
+  }, [pendingDelete]);
 
   const load = useCallback(
     async (wk: string | null) => {
@@ -1005,18 +1011,23 @@ export default function ClientRoadmapView({
         onClose={() => setPendingDelete(null)}
         variant="danger"
         busy={busy}
-        title={pendingDelete?.kind === 'goal' ? 'Remove this goal?' : 'Delete this task?'}
-        description={pendingDelete ? `\u201c${pendingDelete.label}\u201d will be removed from the roadmap.` : undefined}
-        confirmLabel={pendingDelete?.kind === 'goal' ? 'Remove goal' : 'Delete task'}
+        title={lastDelete.kind === 'goal' ? 'Remove this goal?' : 'Delete this task?'}
+        description={`\u201c${lastDelete.label}\u201d will be removed from the roadmap.`}
+        confirmLabel={lastDelete.kind === 'goal' ? 'Remove goal' : 'Delete task'}
         onConfirm={async () => {
           const target = pendingDelete;
-          if (!target) return;
-          if (target.kind === 'task') {
-            await run(() => deleteTask(target.id, orgId));
-          } else if (month.intangible_goals.some((x) => x.id === target.id)) {
-            await saveGoals(month.intangible_goals.filter((x) => x.id !== target.id));
+          if (!target || deleteInFlight.current) return;
+          deleteInFlight.current = true;
+          try {
+            if (target.kind === 'task') {
+              await run(() => deleteTask(target.id, orgId));
+            } else if (month.intangible_goals.some((x) => x.id === target.id)) {
+              await saveGoals(month.intangible_goals.filter((x) => x.id !== target.id));
+            }
+          } finally {
+            deleteInFlight.current = false;
+            setPendingDelete(null);
           }
-          setPendingDelete(null);
         }}
       />
     </div>

@@ -29,14 +29,14 @@ export function dashboardPeriodLabel(tr: DashboardTimeRange): string {
   return `Last ${tr} days`;
 }
 
-/** Params for GET finances summary — same semantics as FinancesDashboardPanel. */
+/** Params for GET finances summary. */
 export function financesSummaryApiParams(tr: DashboardTimeRange): { range: number; scope?: 'mtd' | 'all' } {
   if (tr === 'mtd') return { range: 30, scope: 'mtd' };
   if (tr === 'all') return { range: 365, scope: 'all' };
   return { range: tr };
 }
 
-/** Params for finances revenue timeline — same semantics as FinancesDashboardPanel. */
+/** Params for finances revenue timeline. */
 export function financesTimelineApiParams(tr: DashboardTimeRange): { days: number; scope?: 'mtd' | 'all' } {
   if (tr === 'mtd') return { days: 31, scope: 'mtd' };
   if (tr === 'all') return { days: 365, scope: 'all' };

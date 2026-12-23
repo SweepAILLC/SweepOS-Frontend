@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { cx } from './cx';
 
 export interface TabItem<K extends string = string> {
@@ -16,8 +16,10 @@ export interface TabsProps<K extends string = string> {
   /** Accessible name for the tab list. */
   label: string;
   className?: string;
-  /** Prefix for tab ids so a panel can use aria-labelledby={`${idPrefix}-${key}`}. */
+  /** Prefix for tab ids so a panel can use aria-labelledby={`${idPrefix}-${key}`}. Unique per instance by default. */
   idPrefix?: string;
+  /** Set when each tab controls a panel with id `${panelIdPrefix}-${key}`. */
+  panelIdPrefix?: string;
 }
 
 /** Underline tabs with arrow-key navigation (WAI-ARIA tabs pattern). */
@@ -27,8 +29,11 @@ export default function Tabs<K extends string = string>({
   onChange,
   label,
   className,
-  idPrefix = 'tab',
+  idPrefix,
+  panelIdPrefix,
 }: TabsProps<K>) {
+  const autoId = useId();
+  const prefix = idPrefix ?? `tabs${autoId.replace(/:/g, '')}`;
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -60,7 +65,8 @@ export default function Tabs<K extends string = string>({
             ref={(el) => {
               refs.current[i] = el;
             }}
-            id={`${idPrefix}-${t.key}`}
+            id={`${prefix}-${t.key}`}
+            aria-controls={panelIdPrefix ? `${panelIdPrefix}-${t.key}` : undefined}
             type="button"
             role="tab"
             aria-selected={active}
