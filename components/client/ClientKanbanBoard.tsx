@@ -2138,6 +2138,9 @@ interface KanbanColumnProps {
   onPriorityPinChange?: (client: Client) => void | Promise<void>;
 }
 
+/** Cards drawn per kanban column before "Show more". */
+const KANBAN_COLUMN_PAGE = 50;
+
 const KanbanColumn = memo(function KanbanColumn({
   id,
   title,
@@ -2159,8 +2162,24 @@ const KanbanColumn = memo(function KanbanColumn({
   const { setNodeRef } = useDroppable({ id });
   const isLeadColumn = isLeadPipelineColumn(id);
   const accountColumn = isAccountColumn(id);
+  // Draw a window of cards, not the whole column: a column of hundreds of cards (each a
+  // sortable with its own listeners) made the board tens of thousands of pixels and slow to
+  // drag. The count, the column email and the filters still use every client in the column;
+  // selected and dragged cards past the window stay drawn so a batch never loses a card.
+  const [visibleCount, setVisibleCount] = useState(KANBAN_COLUMN_PAGE);
+  const shownClients = useMemo(() => {
+    if (clients.length <= visibleCount) return clients;
+    return clients.filter(
+      (c, i) =>
+        i < visibleCount ||
+        selectedClientIds.has(c.id) ||
+        dragBatchIds.has(c.id) ||
+        c.id === activeDragClientId,
+    );
+  }, [clients, visibleCount, selectedClientIds, dragBatchIds, activeDragClientId]);
+  const hiddenCount = clients.length - shownClients.length;
   // A new items array makes SortableContext re-render every card in the column.
-  const itemIds = useMemo(() => clients.map((c) => c.id), [clients]);
+  const itemIds = useMemo(() => shownClients.map((c) => c.id), [shownClients]);
 
   return (
     <div
@@ -2195,7 +2214,7 @@ const KanbanColumn = memo(function KanbanColumn({
       <div ref={setNodeRef} className="flex min-h-0 flex-1 flex-col">
         <SortableContext items={itemIds} strategy={verticalListSortingStrategy}>
           <div className="flex flex-col gap-2">
-            {clients.map((client) => (
+            {shownClients.map((client) => (
               <ClientCard
                 key={client.id}
                 client={client}
@@ -2216,6 +2235,16 @@ const KanbanColumn = memo(function KanbanColumn({
             ))}
           </div>
         </SortableContext>
+        {hiddenCount > 0 ? (
+          <button
+            type="button"
+            onClick={() => setVisibleCount((n) => n + KANBAN_COLUMN_PAGE)}
+            className="mt-2 w-full rounded-md border border-gray-200 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-white/10 dark:text-gray-300 dark:hover:bg-white/5"
+          >
+            Show {Math.min(hiddenCount, KANBAN_COLUMN_PAGE)} more
+            <span className="ml-1 font-normal text-gray-500 dark:text-gray-400">({hiddenCount} not shown)</span>
+          </button>
+        ) : null}
         <div className="min-h-16 flex-1" aria-hidden />
       </div>
     </div>
