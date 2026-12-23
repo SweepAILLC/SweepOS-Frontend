@@ -207,7 +207,7 @@ export default function PortalKpiSnapshot({
         </div>
       ) : (
         <div className="p-5 space-y-6">
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             {cards.map((card) => {
               const tier = (card.tier as KpiTier | null) || null;
               const value =
