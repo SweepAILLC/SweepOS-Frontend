@@ -138,11 +138,10 @@ export default function TerminalDashboard(_props: TerminalDashboardProps) {
           onChange={openSection}
           label="Home sections"
           idPrefix="home-tab"
-          panelIdPrefix="home-panel"
         />
 
+        {/* Only the open section is mounted, so tabs carry no aria-controls to absent panels. */}
         <div
-          id={`home-panel-${section}`}
           role="tabpanel"
           aria-labelledby={`home-tab-${section}`}
           className="space-y-4 sm:space-y-6 min-w-0"
@@ -160,7 +159,15 @@ export default function TerminalDashboard(_props: TerminalDashboardProps) {
                 <div className="flex flex-col gap-4 min-w-0">
                   <PremiumReveal delayMs={TERMINAL_STAGGER.sidebar} className="glass-card p-4 min-w-0">
                     <div className="mb-3 flex items-baseline justify-between gap-2">
-                      <h3 className="text-sm font-semibold text-gray-900 dark:text-gray-100">Next up</h3>
+                      <h3 className="text-sm font-semibold text-gray-900 dark:text-gray-100">
+                        Next up
+                        <span
+                          className="ml-1.5 text-xs font-normal text-gray-500 dark:text-gray-400"
+                          title="Upcoming bookings aren't filtered by the date range"
+                        >
+                          · not date-filtered
+                        </span>
+                      </h3>
                       <button
                         type="button"
                         onClick={() => openSection('bookings')}
