@@ -1,7 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/router';
 import TerminalUnifiedTrendChart from '@/components/terminal/TerminalUnifiedTrendChart';
 import UpcomingAppointmentsList from '@/components/terminal/UpcomingAppointmentsList';
@@ -53,6 +53,17 @@ export default function TerminalDashboard(_props: TerminalDashboardProps) {
 
   // ?tab=terminal&sub=money|bookings; Overview keeps the bare URL.
   const section = parseHomeSub(router.query.tab === 'terminal' ? router.query.sub : undefined);
+
+  // A section mounts the first time it is opened and then stays mounted (hidden when
+  // another is open). Remounting on every switch refetched each section's data, and
+  // Bookings' event types go through to Cal.com/Calendly, which rate-limit per account.
+  // Kept sections still refresh on the existing triggers: the 15 s change check below,
+  // Refresh, and the data-updated events after a booking or payment change.
+  const [opened, setOpened] = useState<ReadonlySet<HomeSub>>(() => new Set([section]));
+  useEffect(() => {
+    setOpened((prev) => (prev.has(section) ? prev : new Set(prev).add(section)));
+  }, [section]);
+  const isMounted = (key: HomeSub) => key === section || opened.has(key);
   const openSection = (next: HomeSub) => {
     void router.replace(
       next === 'overview' ? { pathname: '/' } : { pathname: '/', query: { tab: 'terminal', sub: next } },
@@ -138,15 +149,18 @@ export default function TerminalDashboard(_props: TerminalDashboardProps) {
           onChange={openSection}
           label="Home sections"
           idPrefix="home-tab"
+          panelIdPrefix="home-panel"
         />
 
-        {/* Only the open section is mounted, so tabs carry no aria-controls to absent panels. */}
+        {/* Every panel element always exists (so aria-controls resolves); its content mounts on first open. */}
         <div
+          id="home-panel-overview"
           role="tabpanel"
-          aria-labelledby={`home-tab-${section}`}
+          aria-labelledby="home-tab-overview"
+          hidden={section !== 'overview'}
           className="space-y-4 sm:space-y-6 min-w-0"
         >
-          {section === 'overview' && (
+          {isMounted('overview') && (
             <>
               <PremiumReveal delayMs={TERMINAL_STAGGER.kpiRow}>
                 <TerminalKpiRow />
@@ -185,10 +199,14 @@ export default function TerminalDashboard(_props: TerminalDashboardProps) {
               </div>
             </>
           )}
+        </div>
 
-          {section === 'money' && <TerminalFinanceCollapsibles />}
+        <div id="home-panel-money" role="tabpanel" aria-labelledby="home-tab-money" hidden={section !== 'money'} className="min-w-0">
+          {isMounted('money') && <TerminalFinanceCollapsibles />}
+        </div>
 
-          {section === 'bookings' && <TerminalBookingsTable />}
+        <div id="home-panel-bookings" role="tabpanel" aria-labelledby="home-tab-bookings" hidden={section !== 'bookings'} className="min-w-0">
+          {isMounted('bookings') && <TerminalBookingsTable />}
         </div>
       </div>
     </TerminalCalendarProvider>
