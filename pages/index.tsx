@@ -1,25 +1,14 @@
 import { useState, useEffect, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import { useRouter } from 'next/router';
+import dynamic from 'next/dynamic';
 import { apiClient } from '@/lib/api';
 import Navbar, { type TabId } from '@/components/ui/Navbar';
 import { useSidebar } from '@/contexts/SidebarContext';
-import TerminalDashboard from '@/components/terminal/TerminalDashboard';
-import PipelineDashboard from '@/components/pipeline/PipelineDashboard';
 import PipelineNotificationBell from '@/components/pipeline/PipelineNotificationBell';
-import FunnelListPanel from '@/components/FunnelListPanel';
-import FunnelDashboard from '@/components/funnels/FunnelDashboard';
 import { DateRangeProvider } from '@/contexts/DateRangeContext';
-import AdminPanel from '@/components/AdminPanel';
 import RestrictedTabView from '@/components/ui/RestrictedTabView';
-import SettingsPanel from '@/components/ui/SettingsPanel';
-import IntelligencePanel from '@/components/ui/IntelligencePanel';
-import ContentStudioPanel from '@/components/ui/ContentStudioPanel';
-import SalesDataPanel, { parseSalesDataSub } from '@/components/ui/SalesDataPanel';
-import ResourcesPanel from '@/components/ui/ResourcesPanel';
-import AutomationsTab from '@/components/automations/AutomationsTab';
-import SweepSetterTab from '@/components/sweep-setter/SweepSetterTab';
-import OrgPortalPanel, { parsePortalSection } from '@/components/portal/OrgPortalPanel';
+import { parsePortalSection, parseSalesDataSub } from '@/lib/navSubs';
 import { peekPendingSopLink } from '@/lib/sopLink';
 import type { ConsultingTier } from '@/types/admin';
 import {
@@ -38,7 +27,54 @@ import {
 import { useLoading } from '@/contexts/LoadingContext';
 import { clearSessionCaches } from '@/lib/cache';
 import { startOnboardingTour } from '@/lib/onboardingTour';
-import IntelligenceSetupModal from '@/components/intelligence/IntelligenceSetupModal';
+
+function TabLoading() {
+  return (
+    <div className="py-16 text-center text-sm text-gray-500 dark:text-gray-400" role="status">
+      Loading…
+    </div>
+  );
+}
+
+// Each tab is its own chunk, fetched the first time it opens, so the first page load
+// carries only the shell and the tab the user lands on.
+const TerminalDashboard = dynamic(() => import('@/components/terminal/TerminalDashboard'), { loading: TabLoading });
+const PipelineDashboard = dynamic(() => import('@/components/pipeline/PipelineDashboard'), { loading: TabLoading });
+const FunnelListPanel = dynamic(() => import('@/components/FunnelListPanel'), { loading: TabLoading });
+const FunnelDashboard = dynamic(() => import('@/components/funnels/FunnelDashboard'), { loading: TabLoading });
+const AdminPanel = dynamic(() => import('@/components/AdminPanel'), { loading: TabLoading });
+const SettingsPanel = dynamic(() => import('@/components/ui/SettingsPanel'), { loading: TabLoading });
+const IntelligencePanel = dynamic(() => import('@/components/ui/IntelligencePanel'), { loading: TabLoading });
+const ContentStudioPanel = dynamic(() => import('@/components/ui/ContentStudioPanel'), { loading: TabLoading });
+const SalesDataPanel = dynamic(() => import('@/components/ui/SalesDataPanel'), { loading: TabLoading });
+const ResourcesPanel = dynamic(() => import('@/components/ui/ResourcesPanel'), { loading: TabLoading });
+const AutomationsTab = dynamic(() => import('@/components/automations/AutomationsTab'), { loading: TabLoading });
+const SweepSetterTab = dynamic(() => import('@/components/sweep-setter/SweepSetterTab'), { loading: TabLoading });
+const OrgPortalPanel = dynamic(() => import('@/components/portal/OrgPortalPanel'), { loading: TabLoading });
+const IntelligenceSetupModal = dynamic(() => import('@/components/intelligence/IntelligenceSetupModal'));
+
+/**
+ * Start fetching the landing tab's chunk while /auth/me is still in flight, so the
+ * split costs no extra wait on the first load. Same paths as above: one chunk each.
+ */
+function preloadTab(tab: TabId): void {
+  const loaders: Partial<Record<TabId, () => Promise<unknown>>> = {
+    terminal: () => import('@/components/terminal/TerminalDashboard'),
+    pipeline: () => import('@/components/pipeline/PipelineDashboard'),
+    funnels: () => import('@/components/FunnelListPanel'),
+    content_studio: () => import('@/components/ui/ContentStudioPanel'),
+    call_library: () => import('@/components/ui/SalesDataPanel'),
+    automations: () => import('@/components/automations/AutomationsTab'),
+    sweep_setter: () => import('@/components/sweep-setter/SweepSetterTab'),
+    resources: () => import('@/components/ui/ResourcesPanel'),
+    settings: () => import('@/components/ui/SettingsPanel'),
+    intelligence: () => import('@/components/ui/IntelligencePanel'),
+    org_portal: () => import('@/components/portal/OrgPortalPanel'),
+  };
+  void loaders[tab]?.().catch(() => {
+    /* the tab's own dynamic() load retries and shows its error */
+  });
+}
 
 export default function Dashboard() {
   const router = useRouter();
@@ -92,6 +128,7 @@ export default function Dashboard() {
   );
   const [notification, setNotification] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [organizationName, setOrganizationName] = useState<string | null>(null);
+  const [userEmail, setUserEmail] = useState<string | null>(null);
   const [automationsAwaitingApproval, setAutomationsAwaitingApproval] = useState(0);
   const [consultingTier, setConsultingTier] = useState<ConsultingTier | null>(null);
   // Client SOP library: a right-hand rail available on every dashboard tab.
@@ -120,12 +157,14 @@ export default function Dashboard() {
       }
       if (urlTab && VALID_TAB_IDS.includes(urlTab as TabId)) {
         const resolved = (urlTab === 'kpi_command_center' ? 'funnels' : urlTab) as DashboardTabId;
+        preloadTab(resolved);
         setActiveTab(resolved);
         setPipelineMounted(resolved === 'pipeline');
         return;
       }
     }
     const tab = getInitialTab();
+    preloadTab(tab);
     setActiveTab(tab);
     setPipelineMounted(tab === 'pipeline');
   }, []);
@@ -177,6 +216,7 @@ export default function Dashboard() {
         if (!isMounted) return;
 
         if (user.id) setCurrentUserId(String(user.id));
+        setUserEmail(typeof user.email === 'string' && user.email ? user.email : null);
         const uOnboard = user as {
           onboarding_call_booked?: boolean;
           onboarding_tour_completed?: boolean;
@@ -607,20 +647,21 @@ export default function Dashboard() {
         tabPermissions={tabPermissions}
         userRole={userRole || 'member'}
         organizationName={organizationName}
+        userEmail={userEmail}
         automationsAwaitingApproval={automationsAwaitingApproval}
         consultingTier={consultingTier}
         isSystemOwner={isSystemOwner}
+        renderNotifications={
+          hasTabAccess('pipeline')
+            ? (placement) => (
+                <PipelineNotificationBell
+                  placement={placement}
+                  onOpenPipeline={() => handleTabChange('pipeline')}
+                />
+              )
+            : undefined
+        }
       />
-
-      {hasTabAccess('pipeline') && (
-        // Bottom-right so it never sits on a page header's controls; clears the SOP rail when shown.
-        <div
-          className="fixed bottom-4 z-[60] sm:bottom-6"
-          style={{ right: '1rem' }}
-        >
-          <PipelineNotificationBell onOpenPipeline={() => handleTabChange('pipeline')} />
-        </div>
-      )}
 
       {notification && (
         <div className={`fixed top-[calc(var(--app-mobile-topbar-height,0px)+env(safe-area-inset-top,0px)+0.75rem)] right-3 z-[65] p-3 sm:p-4 rounded-lg shadow-lg max-w-[min(24rem,calc(100vw-1.5rem))] lg:top-4 ${
@@ -646,11 +687,11 @@ export default function Dashboard() {
           activeTab === 'call_library' && salesDataSub === 'library' ? callLibraryPaddingClass : mainPaddingClass
         }`}
       >
+        {/* One page container for every tab: same padding and left edge. Only the Pipeline
+            board, which scrolls sideways, uses the full width on very wide screens. */}
         <main
-          className={`min-w-0 mx-auto px-3 sm:px-4 lg:px-5 py-3 sm:py-6 overflow-x-hidden ${
-            activeTab === 'pipeline' || activeTab === 'terminal' || activeTab === 'org_portal' || activeTab === 'kpi_command_center'
-              ? 'max-w-none w-full'
-              : 'max-w-7xl'
+          className={`min-w-0 w-full mx-auto px-3 sm:px-4 lg:px-6 py-3 sm:py-6 overflow-x-hidden ${
+            activeTab === 'pipeline' ? 'max-w-none' : 'max-w-[1600px]'
           }`}
         >
         {activeTab === 'terminal' && (

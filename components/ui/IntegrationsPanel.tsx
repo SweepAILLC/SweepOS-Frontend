@@ -631,7 +631,7 @@ export default function IntegrationsPanel() {
     }
     if (params.get('instagram_dm') === 'connected') {
       consumedOauthReturnRef.current = true;
-      setSuccess('Instagram connected. DMs show in SWEEP Setter, Conversations; content performance syncs in Marketing Intel.');
+      setSuccess('Instagram connected. DMs show in Sales → Conversations; content performance syncs in Marketing → Organic.');
       void refreshInstagramDmSummary();
       void apiClient.getInstagramStatus().then(setInstagramStatus).catch(() => undefined);
     } else if (params.get('instagram_dm') === 'error') {
@@ -1976,7 +1976,7 @@ export default function IntegrationsPanel() {
             <div className="rounded-xl border border-zinc-200 bg-zinc-50/80 px-4 py-3 dark:border-zinc-700 dark:bg-zinc-900/50">
               <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">What Claude can access</p>
               <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-zinc-700 dark:text-zinc-300">
-                <li>Clients, call insights, Marketing Intel, Intelligence profile, Terminal, KPIs</li>
+                <li>Clients, call insights, Marketing, Intelligence profile, Home dashboard, KPIs</li>
                 <li>Instagram performance (when connected)</li>
                 <li>Brevo email send (when connected; confirm before send)</li>
                 <li>Funnel scorecard writes (off by default; toggle below, and the connection needs the funnels:write scope)</li>
@@ -2075,7 +2075,7 @@ export default function IntegrationsPanel() {
             <div className="rounded-xl border border-zinc-200 bg-zinc-50/80 px-4 py-3 dark:border-zinc-700 dark:bg-zinc-900/50">
               <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">What ChatGPT can access</p>
               <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-zinc-700 dark:text-zinc-300">
-                <li>Clients and pipeline (channel, UTM, funnel answers, bookings), call insights, Marketing Intel</li>
+                <li>Clients and pipeline (channel, UTM, funnel answers, bookings), call insights, Marketing</li>
                 <li>Funnels, KPIs, team EOD tracking, Terminal</li>
                 <li>Instagram performance (when connected)</li>
                 <li>Brevo email send (when connected; ChatGPT asks you to confirm)</li>
@@ -2118,7 +2118,7 @@ export default function IntegrationsPanel() {
                   : 'Content performance now syncs through your Instagram connection. This Composio setup is no longer used and can be disconnected.'}
               </p>
             <BeginnerSetupGuide
-              intro="Each organization connects its own Instagram through Composio. You save your Composio API key here (not a Sweep server env var), then link Instagram so Marketing Intel can show content performance."
+              intro="Each organization connects its own Instagram through Composio. You save your Composio API key here (not a Sweep server env var), then link Instagram so Marketing can show content performance."
               steps={[
                 <>
                   Sign up / log in at{' '}
