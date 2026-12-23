@@ -70,6 +70,7 @@ function preloadTab(tab: TabId): void {
     settings: () => import('@/components/ui/SettingsPanel'),
     intelligence: () => import('@/components/ui/IntelligencePanel'),
     org_portal: () => import('@/components/portal/OrgPortalPanel'),
+    owner: () => import('@/components/AdminPanel'),
   };
   void loaders[tab]?.().catch(() => {
     /* the tab's own dynamic() load retries and shows its error */
@@ -152,6 +153,11 @@ export default function Dashboard() {
       const urlFunnel = params.get('funnelId');
       const urlTab = params.get('tab');
       if (urlFunnel || urlTab === 'funnels') {
+        // A funnel or channel link opens a dashboard, not the funnel list.
+        void (urlFunnel || params.get('channel')
+          ? import('@/components/funnels/FunnelDashboard')
+          : import('@/components/FunnelListPanel')
+        ).catch(() => {});
         setActiveTab('funnels');
         return;
       }

@@ -273,6 +273,11 @@ export default function Navbar({
     }
   };
 
+  const openSettingsSection = (section: 'appearance' | 'accounts') => {
+    void router.replace({ pathname: '/', query: { tab: 'settings', section } }, undefined, { shallow: true });
+    closeMobileNav();
+  };
+
   const lockIcon = (
     <span className="opacity-70">
       <svg className="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
@@ -438,7 +443,9 @@ export default function Navbar({
       <span className="flex-shrink-0" style={{ width: size, height: size }} />
     );
 
-  const sidebarBell = !isMobileNav && renderNotifications ? renderNotifications('sidebar') : null;
+  // isMobileNav is only known after SidebarContext's first effect; waiting for `mounted`
+  // (set in the same pass) mounts the bell once, in the right place, instead of twice on phones.
+  const sidebarBell = mounted && !isMobileNav && renderNotifications ? renderNotifications('sidebar') : null;
 
   const brandBlock = (
     <div
@@ -494,16 +501,11 @@ export default function Navbar({
           iconOnly={iconOnly}
           active={activeTab === 'settings' || activeTab === 'intelligence'}
           canOpenIntelligence={canOpenIntelligence}
-          onOpenSettings={() => handleTabChange('settings')}
+          // Settings opens on its first section by URL, so it also resets after "Switch
+          // organization" left the page on Accounts.
+          onOpenSettings={() => openSettingsSection('appearance')}
           onOpenIntelligence={() => handleTabChange('intelligence')}
-          onSwitchOrganization={() => {
-            void router.replace(
-              { pathname: '/', query: { tab: 'settings', section: 'accounts' } },
-              undefined,
-              { shallow: true }
-            );
-            closeMobileNav();
-          }}
+          onSwitchOrganization={() => openSettingsSection('accounts')}
         />
 
         {/* Collapse only applies to the desktop rail. */}
@@ -569,7 +571,7 @@ export default function Navbar({
             ) : null}
           </div>
         </div>
-        {isMobileNav && renderNotifications ? renderNotifications('topbar') : null}
+        {mounted && isMobileNav && renderNotifications ? renderNotifications('topbar') : null}
       </header>
 
       {/* Scrim — keeps drawer from competing with main UI while open. */}
