@@ -110,7 +110,9 @@ function cappedFinanceTableMaxPx(
   if (rowCount <= 0) return undefined;
   const natural = financeTableBodyHeightPx(rowCount, rowPx);
   if (canUnrollAll) return undefined;
-  return Math.min(natural, rowCapPx);
+  // Cap only lists longer than the cap (they scroll). Capping a short list at its estimated
+  // height clipped rows that render taller than the estimate (two-line customer cells).
+  return natural > rowCapPx ? rowCapPx : undefined;
 }
 
 function financeTableWrapProps(maxPx: number | undefined, rowCount: number, rowPx: number) {
