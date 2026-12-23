@@ -6,7 +6,7 @@ import {
   OrganizationDashboardSummary,
   Invitation,
 } from '@/types/admin';
-import ShinyButton from './ui/ShinyButton';
+import Button from './ui/primitives/Button';
 import { useLoading } from '@/contexts/LoadingContext';
 import {
   ResponsiveContainer,
@@ -498,9 +498,9 @@ export default function AdminPanel() {
         <div className="space-y-4 min-w-0 w-full max-w-full">
           <div className="flex flex-wrap justify-between items-center gap-3">
             <h2 className="text-xl font-semibold text-gray-900 dark:text-gray-100">Organizations</h2>
-            <ShinyButton onClick={() => setShowInviteOrg(true)}>
-              Invite Organization
-            </ShinyButton>
+            <Button variant="primary" onClick={() => setShowInviteOrg(true)}>
+              Invite organization
+            </Button>
           </div>
 
           {showInviteOrg && (

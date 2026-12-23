@@ -1999,7 +1999,7 @@ export default function IntegrationsPanel() {
                   checked={scorecardWriteEnabled}
                   onChange={(next) => void handleScorecardWriteToggle(next)}
                   disabled={scorecardWriteLoading || scorecardWriteSaving || !canManageIntegrations}
-                  tone="violet"
+                  tone="blue"
                 />
               </div>
               {scorecardWriteError && (
