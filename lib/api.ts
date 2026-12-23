@@ -1812,7 +1812,11 @@ class ApiClient {
   async getCurrentUser() {
     const token = Cookies.get('access_token');
     const c = this.meCache;
-    if (c && c.token === token && Date.now() - c.at < 5000) return c.promise;
+    // About 16 screens read /auth/me on mount, so a 5 s window refetched it on nearly every
+    // tab switch. 60 s is safe: the entry is keyed to the token (an org switch issues a new
+    // one), any write this session makes clears it (see the interceptor), and the backend
+    // enforces roles on every request whatever the UI last read.
+    if (c && c.token === token && Date.now() - c.at < 60_000) return c.promise;
     const promise = withRetry(async () => {
       const response = await this.client.get('/auth/me');
       return response.data;
