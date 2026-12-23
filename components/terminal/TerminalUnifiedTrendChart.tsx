@@ -590,7 +590,8 @@ export default function TerminalUnifiedTrendChart() {
         syncLive={pageRange ? pageRange.start != null : true}
         rangeStart={pageRange ? pageRange.start ?? '2000-01-01' : undefined}
         rangeEnd={pageRange?.end}
-        emptyHint="No KPI entries logged yet. Head to Funnels → Organic to start tracking."
+        emptyHint="No KPI entries logged yet. Log daily numbers in Funnels → Organic to start tracking."
+        fullViewHref={{ pathname: '/', query: { tab: 'call_library', salesChannel: 'dms' } }}
       />
 
     </div>

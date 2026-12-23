@@ -1,3 +1,5 @@
+import Link from 'next/link';
+import type { UrlObject } from 'url';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { formatRange, formatYmd } from '@/lib/dateRange';
 import {
@@ -16,14 +18,31 @@ import type { KpiSnapshotCard, KpiSnapshotResponse, KpiTier } from '@/types/kpi'
 
 type Range = 7 | 30 | 90;
 
-/** Activity metrics shown as cards — excludes cash which owner dashboard already surfaces. */
-const CARD_KEYS = new Set([
+/**
+ * Cards in display order: the two core DM rates first, then leads through closes.
+ * Cash is left out; the owner dashboard and Home's money section already show it.
+ */
+const CARD_ORDER = [
+  'convo_to_booking_pct',
+  'outreach_reply_pct',
   'total_leads',
   'calls_booked',
   'calls_taken',
   'closes',
-  'convo_to_booking_pct',
-]);
+] as const;
+const CORE_RATE_KEYS = new Set<string>(['convo_to_booking_pct', 'outreach_reply_pct']);
+
+/** "3 booked of 21 respondents" under a rate card; words per rate. */
+const RATE_PART_WORDS: Record<string, [string, string]> = {
+  convo_to_booking_pct: ['booked', 'respondents'],
+  outreach_reply_pct: ['replies', 'sent'],
+};
+
+/** Why a rate is blank: its denominator was never logged in the window. */
+const RATE_EMPTY_HINT: Record<string, string> = {
+  convo_to_booking_pct: 'No respondents logged',
+  outreach_reply_pct: 'No outreach logged',
+};
 
 function shortDate(iso: string) {
   const [, m, day] = iso.split('-');
@@ -47,6 +66,8 @@ type Props = {
   rangeControls?: ReactNode;
   /** Refresh live calendar sales-call fields before building the snapshot. */
   syncLive?: boolean;
+  /** Where the full KPI view lives; shows a "Full KPIs" link in the header when set. */
+  fullViewHref?: UrlObject;
 };
 
 export default function PortalKpiSnapshot({
@@ -58,6 +79,7 @@ export default function PortalKpiSnapshot({
   rangeEnd,
   rangeControls,
   syncLive = false,
+  fullViewHref,
 }: Props) {
   const controlled = Boolean(rangeStart && rangeEnd);
   const [range, setRange] = useState<Range>(30);
@@ -100,7 +122,11 @@ export default function PortalKpiSnapshot({
     void load();
   }, [load]);
 
-  const cards: KpiSnapshotCard[] = (snapshot?.cards || []).filter((c) => CARD_KEYS.has(c.key));
+  const byKey = new Map((snapshot?.cards || []).map((c) => [c.key, c]));
+  const cards: KpiSnapshotCard[] = CARD_ORDER.flatMap((k) => {
+    const c = byKey.get(k);
+    return c ? [c] : [];
+  });
   const hasData = (snapshot?.days_with_data || 0) > 0;
   const chartData = (snapshot?.series || []).map((e) => ({
     date: shortDate(e.date),
@@ -129,8 +155,17 @@ export default function PortalKpiSnapshot({
             KPI Snapshot
           </h3>
           <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-            Leads through closes. Every new conversation counts as a lead, plus inbound ICP leads and paid funnel opt-ins. Call counts are sales calls only.
+            Booking and reply rates, then leads through closes. Rates are totals for the period. Every new conversation counts as a lead, plus inbound ICP leads and paid funnel opt-ins. Call counts are sales calls only.
           </p>
+          {fullViewHref ? (
+            <Link
+              href={fullViewHref}
+              shallow
+              className="inline-block mt-1 text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
+            >
+              Full KPIs →
+            </Link>
+          ) : null}
         </div>
         {rangeControls ? (
           <div className="flex flex-wrap items-center gap-2 text-xs">{rangeControls}</div>
@@ -172,15 +207,21 @@ export default function PortalKpiSnapshot({
         </div>
       ) : (
         <div className="p-5 space-y-6">
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
             {cards.map((card) => {
               const tier = (card.tier as KpiTier | null) || null;
               const value =
                 card.value == null ? '—' : formatKpiValue(card.value, card.kind);
+              const isCoreRate = CORE_RATE_KEYS.has(card.key);
+              const partWords = RATE_PART_WORDS[card.key];
               return (
                 <div
                   key={card.key}
-                  className="glass-card rounded-lg p-3 border border-gray-200/60 dark:border-white/10 flex flex-col gap-1"
+                  className={`glass-card rounded-lg p-3 border flex flex-col gap-1 ${
+                    isCoreRate
+                      ? 'border-indigo-300/70 dark:border-indigo-400/30'
+                      : 'border-gray-200/60 dark:border-white/10'
+                  }`}
                 >
                   <span className="text-[10px] font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
                     {card.label}
@@ -188,7 +229,7 @@ export default function PortalKpiSnapshot({
                   <span className="text-xl font-bold text-gray-900 dark:text-gray-100 tabular-nums leading-none">
                     {value}
                   </span>
-                  {card.breakdown ? (
+                  {card.key === 'total_leads' && card.breakdown ? (
                     <span
                       className="text-[10px] text-gray-500 dark:text-gray-400 leading-snug"
                       title="Each new conversation counts as a lead, plus inbound ICP leads and paid funnel opt-ins"
@@ -198,7 +239,14 @@ export default function PortalKpiSnapshot({
                       {Math.round(card.breakdown.paid ?? 0)} paid
                     </span>
                   ) : null}
-                  {tier ? (
+                  {partWords && card.parts ? (
+                    <span className="text-[10px] text-gray-500 dark:text-gray-400 leading-snug tabular-nums">
+                      {Math.round(card.parts.numerator)} {partWords[0]} of {Math.round(card.parts.denominator)} {partWords[1]}
+                    </span>
+                  ) : null}
+                  {card.value == null && RATE_EMPTY_HINT[card.key] ? (
+                    <span className="text-[10px] text-gray-400 dark:text-gray-500">{RATE_EMPTY_HINT[card.key]}</span>
+                  ) : tier ? (
                     <span
                       className={`self-start text-[10px] font-semibold px-1.5 py-0.5 rounded-full capitalize ${kpiTierBadgeClass(tier)}`}
                     >
@@ -206,7 +254,11 @@ export default function PortalKpiSnapshot({
                     </span>
                   ) : (
                     <span className="text-[10px] text-gray-400 dark:text-gray-500">
-                      {card.aggregation === 'sum' ? `${periodLabel} total` : `${periodLabel} avg`}
+                      {card.aggregation === 'sum'
+                        ? `${periodLabel} total`
+                        : card.aggregation === 'ratio'
+                          ? periodLabel
+                          : `${periodLabel} avg`}
                     </span>
                   )}
                 </div>
