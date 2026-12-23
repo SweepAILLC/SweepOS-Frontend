@@ -132,7 +132,10 @@ export default function ContentStudioPanel() {
   const bundleVersion = contentBundle ? contentBundle.version : null;
   useEffect(() => {
     // Leaving Content Engine or starting a regenerate opens a fresh 2-minute wait.
-    if (!showsBootstrap || conceptRegenPending) bundleWaitExpiredRef.current = false;
+    if (!showsBootstrap || conceptRegenPending) {
+      bundleWaitExpiredRef.current = false;
+      bundlePollStartRef.current = null;
+    }
     const needsPoll =
       showsBootstrap &&
       !bundleWaitExpiredRef.current &&

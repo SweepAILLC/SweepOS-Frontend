@@ -581,8 +581,9 @@ export default function Dashboard() {
   useEffect(() => {
     // Wait for the user itself (not just the loading flag, which a safety timer can
     // clear early) so a slow /auth/me does not bounce a main-org owner off the tab.
-    if (!currentUserId || activeTab !== 'owner') return;
-    if (!(isOwner && isMainOrg && !isSystemOwner)) setActiveTab('terminal');
+    // System owners are sent to their Owner Panel (org_portal) by the effect above.
+    if (!currentUserId || activeTab !== 'owner' || isSystemOwner) return;
+    if (!(isOwner && isMainOrg)) setActiveTab('terminal');
   }, [currentUserId, activeTab, isOwner, isMainOrg, isSystemOwner]);
 
   if (loading) {
