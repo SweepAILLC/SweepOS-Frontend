@@ -3450,7 +3450,7 @@ class ApiClient {
     return response.data;
   }
 
-  /** Same shape as getCalendarSalesCloseRate; all orgs combined (admin only). Owner Health tab KPI. */
+  /** Monthly show-up % vs sales close % for the current org (Calendar tab). */
   async getCalendarMonthlyCoachingMetrics() {
     const response = await this.client.get('/clients/calendar/monthly-coaching-metrics');
     return response.data as {

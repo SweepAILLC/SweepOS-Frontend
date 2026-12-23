@@ -106,7 +106,6 @@ export default function AdminPanel() {
   const orgDashWindowRef = useRef<DateWindowParams | undefined>(undefined);
   /** The dashboard load the modal's first refresh can reuse (org + window + when). */
   const lastDashLoadRef = useRef<{ orgId: string; winKey: string; at: number } | null>(null);
-  /** Rollup from GET /integrations/calendar/platform-sales-close-rate (matches each org Calendar tab). */
 
   const healthFinancesTrendData = useMemo(
     () => healthTrendPeriodsWithFinancesCash(health?.health_trend_periods ?? []),
