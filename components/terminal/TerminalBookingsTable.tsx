@@ -251,7 +251,7 @@ export default function TerminalBookingsTable() {
                     <td className="px-3 py-2 text-sm">
                       <CalendarStatusBadge status={row.display_status} />
                     </td>
-                    <td className="px-3 py-2 text-sm">
+                    <td className="px-3 py-2 text-sm whitespace-nowrap">
                       {row.is_sales_call ? (
                         <span className="inline-flex flex-wrap items-center gap-1">
                           <span className="px-2 py-0.5 rounded text-xs bg-indigo-100 text-indigo-800 dark:bg-indigo-900/40 dark:text-indigo-200">
