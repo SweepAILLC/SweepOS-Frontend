@@ -280,7 +280,8 @@ function OrgOwnerDashboardInner({
   useEffect(() => {
     let cancelled = false;
     const tick = async () => {
-      if (cancelled) return;
+      // A hidden browser tab skips the live refresh; the next visible tick picks it up.
+      if (cancelled || document.visibilityState !== 'visible') return;
       setLiveRefreshing(true);
       try {
         await onRefreshDashboard(win);
