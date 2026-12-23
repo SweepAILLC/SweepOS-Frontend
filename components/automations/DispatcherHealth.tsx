@@ -1,7 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { apiClient, type AutomationDispatcherHealth } from '@/lib/api';
+import { useVisiblePoll } from '@/lib/useVisiblePoll';
 
 function fmtSeconds(n?: number | null): string {
   if (n == null || !Number.isFinite(n)) return '—';
@@ -38,11 +39,7 @@ export default function DispatcherHealth() {
     }
   }, []);
 
-  useEffect(() => {
-    void load();
-    const t = setInterval(load, 15000);
-    return () => clearInterval(t);
-  }, [load]);
+  useVisiblePoll(load, 15000);
 
   if (loading && !health) {
     return <div className="text-sm text-gray-500">Loading worker status…</div>;

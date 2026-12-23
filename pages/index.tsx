@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom';
 import { useRouter } from 'next/router';
 import dynamic from 'next/dynamic';
 import { apiClient } from '@/lib/api';
+import { useVisiblePoll } from '@/lib/useVisiblePoll';
 import Navbar, { type TabId } from '@/components/ui/Navbar';
 import { useSidebar } from '@/contexts/SidebarContext';
 import PipelineNotificationBell from '@/components/pipeline/PipelineNotificationBell';
@@ -194,26 +195,26 @@ export default function Dashboard() {
     if (activeTab === 'pipeline') setPipelineMounted(true);
   }, [activeTab]);
 
-  // Lightweight poll for awaiting-approval automation jobs so the navbar badge stays fresh
+  // Lightweight poll for awaiting-approval automation jobs so the navbar badge stays fresh.
+  // Every open tab of every user runs it, so it pauses while the tab is hidden and catches up
+  // when the tab is shown again.
+  const automationsBadgeMountedRef = useRef(true);
   useEffect(() => {
-    let cancelled = false;
-    const refresh = async () => {
-      try {
-        const health = await apiClient.getAutomationDispatcherHealth();
-        if (!cancelled) {
-          setAutomationsAwaitingApproval(health?.awaiting_approval || 0);
-        }
-      } catch {
-        if (!cancelled) setAutomationsAwaitingApproval(0);
-      }
-    };
-    refresh();
-    const id = setInterval(refresh, 30000);
+    automationsBadgeMountedRef.current = true;
     return () => {
-      cancelled = true;
-      clearInterval(id);
+      automationsBadgeMountedRef.current = false;
     };
   }, []);
+  useVisiblePoll(async () => {
+    try {
+      const health = await apiClient.getAutomationDispatcherHealth();
+      if (automationsBadgeMountedRef.current) {
+        setAutomationsAwaitingApproval(health?.awaiting_approval || 0);
+      }
+    } catch {
+      if (automationsBadgeMountedRef.current) setAutomationsAwaitingApproval(0);
+    }
+  }, 30000);
 
   useEffect(() => {
     let isMounted = true;
