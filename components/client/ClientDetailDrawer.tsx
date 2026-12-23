@@ -179,6 +179,10 @@ export default function ClientDetailDrawer({
   // look the contact up again.
   const brevoEmailKey = client ? getAllClientEmails(client)[0] ?? '' : '';
   const brevoCheckGenRef = useRef(0);
+  // The client the drawer shows now, so an add that finishes after a switch does not re-check
+  // the earlier client into the new one's header.
+  const shownClientIdRef = useRef<string | null>(null);
+  shownClientIdRef.current = client?.id ?? null;
   useEffect(() => {
     if (brevoStatus?.connected && brevoEmailKey) {
       void checkClientInBrevo();
@@ -425,6 +429,7 @@ export default function ClientDetailDrawer({
     }
 
     setAddingToBrevo(true);
+    const addedClientId = client.id;
     try {
       const attributes: Record<string, any> = {
         FIRSTNAME: client.first_name,
@@ -473,7 +478,7 @@ export default function ClientDetailDrawer({
       // Refresh Brevo status in case it changed, then the contact state (the write above
       // cleared the lookup cache), so the header switches to the Email button.
       await loadBrevoStatus();
-      void checkClientInBrevo();
+      if (shownClientIdRef.current === addedClientId) void checkClientInBrevo();
     } catch (error: any) {
       console.error('Failed to add/update client in Brevo:', error);
       const errorMessage = error.response?.data?.detail || error.message || 'Failed to add/update client in Brevo';
@@ -495,7 +500,7 @@ export default function ClientDetailDrawer({
             updateEnabled: false,
           });
           alert(`Successfully added ${client.first_name} ${client.last_name} to Brevo!`);
-          void checkClientInBrevo();
+          if (shownClientIdRef.current === addedClientId) void checkClientInBrevo();
         } catch (createError: any) {
           alert(`Error adding to Brevo: ${createError.response?.data?.detail || createError.message || 'Failed to create contact'}`);
         }
