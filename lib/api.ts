@@ -1722,7 +1722,10 @@ class ApiClient {
     this.client.interceptors.response.use(
       (response) => {
         const method = (response.config?.method || 'get').toLowerCase();
-        if (method !== 'get' && method !== 'head') this.meCache = null;
+        if (method !== 'get' && method !== 'head') {
+          this.meCache = null;
+          if ((response.config?.url || '').includes('/integrations/brevo/')) this.brevoContactCache.clear();
+        }
         return response;
       },
       (error: AxiosError) => {
@@ -3835,18 +3838,35 @@ class ApiClient {
     return response.data;
   }
 
-  async getBrevoContactByEmail(email: string) {
-    try {
-      // Use the dedicated endpoint for getting contact by email
-      const response = await this.client.get(`/integrations/brevo/contacts/by-email/${encodeURIComponent(email)}`);
-      return response.data;
-    } catch (error: any) {
-      // 404 means contact doesn't exist, which is fine
-      if (error.response?.status === 404) {
-        return null;
+  // Each lookup goes through to Brevo's API, and the client drawer runs one on every open
+  // (sometimes twice as the client refreshes). Share answers per email for 2 minutes and
+  // share the request in flight; this session's Brevo contact writes clear the cache.
+  private brevoContactCache = new Map<string, { at: number; promise: Promise<unknown> }>();
+
+  /** Pass fresh before a write that depends on whether the contact exists. */
+  async getBrevoContactByEmail(email: string, opts?: { fresh?: boolean }) {
+    // Keyed to the access token too: each org has its own Brevo account, and an org switch
+    // issues a new token.
+    const key = `${Cookies.get('access_token') ?? ''}|${email.trim().toLowerCase()}`;
+    const hit = this.brevoContactCache.get(key);
+    if (!opts?.fresh && hit && Date.now() - hit.at < 120_000) return hit.promise;
+    const promise = (async () => {
+      try {
+        const response = await this.client.get(`/integrations/brevo/contacts/by-email/${encodeURIComponent(email)}`);
+        return response.data;
+      } catch (error) {
+        // 404 means contact doesn't exist, which is fine
+        if ((error as AxiosError).response?.status === 404) {
+          return null;
+        }
+        throw error;
       }
-      throw error;
-    }
+    })();
+    this.brevoContactCache.set(key, { at: Date.now(), promise });
+    promise.catch(() => {
+      if (this.brevoContactCache.get(key)?.promise === promise) this.brevoContactCache.delete(key);
+    });
+    return promise;
   }
 
   async deleteBrevoContact(contactId: number) {
