@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiClient, CallLibraryItem, CallLibraryRep } from '@/lib/api';
 import { formatApiError } from '@/lib/apiError';
 import { useLoading } from '@/contexts/LoadingContext';
@@ -304,15 +304,30 @@ export default function CallLibraryPanel() {
     void load();
   }, [load]);
 
-  // While there are pending calls, keep refreshing quietly in the background.
+  // While calls are being analysed, refresh quietly. Only 'pending' counts: a 'failed' call
+  // never completes, and treating it as pending reloaded every 5 s for as long as the screen
+  // stayed open. After each load (data changes) the wait doubles, 5 s up to 20 s (the regular
+  // poll's pace), while the pending set is unchanged; it starts over when the set changes.
+  // A hidden browser tab skips the load.
+  const pendingKey = itemsSorted
+    .filter((i) => i.status === 'pending')
+    .map((i) => i.id)
+    .join(',');
+  const pendingDelayRef = useRef({ key: '', ms: 5000 });
   useEffect(() => {
-    const hasPending = itemsSorted.some((i) => i.status !== 'complete');
-    if (!hasPending) return;
+    if (!pendingKey) return;
+    const d = pendingDelayRef.current;
+    if (d.key !== pendingKey) {
+      d.key = pendingKey;
+      d.ms = 5000;
+    } else {
+      d.ms = Math.min(d.ms * 2, 20_000);
+    }
     const t = window.setTimeout(() => {
-      void load();
-    }, 5000);
+      if (document.visibilityState === 'visible') void load();
+    }, d.ms);
     return () => window.clearTimeout(t);
-  }, [itemsSorted, load]);
+  }, [data, pendingKey, load]);
 
   // Webhook-driven imports: poll while the tab is visible so new calls appear without manual refresh.
   useEffect(() => {
