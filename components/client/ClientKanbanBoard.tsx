@@ -20,6 +20,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { apiClient, peekCachedClientsList } from '@/lib/api';
+import { useVisiblePoll } from '@/lib/useVisiblePoll';
 import { formatApiError } from '@/lib/apiError';
 import { recipientsFromClients, getEmailsForClient } from '@/lib/clientEmails';
 import { compareClientsForBoardColumn, isLeadPipelineColumn, type BoardLifecycleColumn } from '@/lib/leadFollowUp';
@@ -712,19 +713,18 @@ export default function ClientKanbanBoard({
     }
   }, [applyClientUpdate]);
 
-  // Poll call-insight tags while pipeline tab is visible (debounced on bulk updates).
+  // Poll call-insight tags while the Pipeline tab is open and the browser tab is visible
+  // (a hidden browser tab skips ticks and catches up when shown); bulk updates debounce.
+  useVisiblePoll(refreshBoardTags, 60000, isActive);
   useEffect(() => {
     if (!isActive) return;
-    void refreshBoardTags();
-    const interval = setInterval(() => void refreshBoardTags(), 60000);
     const onClientsUpdated = () => scheduleBoardTagRefresh();
     window.addEventListener(TERMINAL_CLIENTS_UPDATED_EVENT, onClientsUpdated);
     return () => {
-      clearInterval(interval);
       window.removeEventListener(TERMINAL_CLIENTS_UPDATED_EVENT, onClientsUpdated);
       if (tagsDebounceRef.current) clearTimeout(tagsDebounceRef.current);
     };
-  }, [isActive, refreshBoardTags, scheduleBoardTagRefresh]);
+  }, [isActive, scheduleBoardTagRefresh]);
 
   useEffect(() => {
     const onCallInsightsReanalyzed = () => scheduleBoardTagRefresh();
