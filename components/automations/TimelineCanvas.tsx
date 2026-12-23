@@ -16,6 +16,7 @@ import type { Client } from '@/types/client';
 import PlaybookModal from './PlaybookModal';
 import WaitDelayModal, { type WaitDelayMode } from './WaitDelayModal';
 import BookingTriggerModal from './BookingTriggerModal';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
 
 /**
  * Single-column, n8n-inspired automation timeline for one flow tab.
@@ -269,6 +270,8 @@ export default function TimelineCanvas({
   const [jobsLoading, setJobsLoading] = useState(false);
   const [addingAt, setAddingAt] = useState<string | null>(null);
   const [addError, setAddError] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<AutomationRule | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [addSlot, setAddSlot] = useState<{
     triggerKind: 'booking' | 'payment' | 'win' | 'offboarding';
     insertBeforePlaybook?: string | null;
@@ -375,11 +378,15 @@ export default function TimelineCanvas({
 
   const deleteStep = async (rule: AutomationRule) => {
     setAddError(null);
+    setDeleting(true);
     try {
       await apiClient.deleteAutomationRule(rule.playbook);
       await onRulesReload();
     } catch (e) {
       setAddError(e instanceof Error ? e.message : 'Failed to delete step');
+    } finally {
+      setDeleting(false);
+      setPendingDelete(null);
     }
   };
 
@@ -428,9 +435,10 @@ export default function TimelineCanvas({
             )}
             <button
               type="button"
-              onClick={() => void deleteStep(rule)}
-              className="absolute -right-2 -top-2 z-10 rounded-full bg-white dark:bg-gray-900 ring-1 ring-red-500/30 px-2 py-0.5 text-[10px] font-medium text-red-600 opacity-0 group-hover/node:opacity-100 hover:bg-red-50 dark:hover:bg-red-950/40 transition-opacity"
-              title="Remove this node"
+              onClick={() => setPendingDelete(rule)}
+              className="absolute -right-2 -top-2 z-10 rounded-full bg-white dark:bg-gray-900 ring-1 ring-red-500/30 px-2 py-0.5 text-xs font-medium text-red-600 opacity-0 group-hover/node:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 hover:bg-red-50 dark:hover:bg-red-950/40 transition-opacity"
+              title="Remove this step"
+              aria-label={`Remove step: ${shortLabelForRule(rule)}`}
             >
               Remove
             </button>
@@ -667,6 +675,21 @@ export default function TimelineCanvas({
         </div>
       </div>
 
+      <ConfirmDialog
+        isOpen={pendingDelete != null}
+        onClose={() => setPendingDelete(null)}
+        title="Remove this step?"
+        description={
+          pendingDelete
+            ? `"${shortLabelForRule(pendingDelete)}" is removed from this flow, including its email content and timing. This can't be undone.`
+            : undefined
+        }
+        confirmLabel="Remove step"
+        variant="danger"
+        busy={deleting}
+        onConfirm={() => (pendingDelete ? deleteStep(pendingDelete) : undefined)}
+      />
+
       <PlaybookModal
         rule={activeRule}
         onClose={() => setActiveRule(null)}
@@ -815,7 +838,7 @@ function CanvasHeader({
           <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">{title}</h3>
           <p className="mt-1 text-xs text-gray-600 dark:text-gray-400 max-w-md leading-relaxed">
             Click <span className="font-semibold text-violet-600 dark:text-violet-300">+</span> on a connector to
-            insert a wait or email. Hover any step to remove it.
+            insert a wait or email. Use Remove on a step to delete it.
           </p>
         </div>
         <div className="w-full sm:w-auto sm:min-w-[14rem] space-y-1.5">

@@ -102,7 +102,13 @@ export default function ContentStudioPanel() {
     }
   }, [setGlobalLoading]);
 
+  // Only Content Engine shows the bootstrap (ideas bundle + sales playbook). Ads and
+  // Organic used to load it too, and keep polling it, for nothing — it is the heaviest
+  // read in this panel.
+  const showsBootstrap = sub === 'content_engine';
+
   useEffect(() => {
+    if (!showsBootstrap) return;
     if (lastBootstrap) {
       // Render the last result now; refresh in the background without the global loader.
       applyBootstrap(lastBootstrap);
@@ -111,12 +117,14 @@ export default function ContentStudioPanel() {
       setGlobalLoading(true);
     }
     void loadBootstrap();
-  }, [applyBootstrap, loadBootstrap, setGlobalLoading]);
+  }, [showsBootstrap, applyBootstrap, loadBootstrap, setGlobalLoading]);
 
-  // Poll while bundle regenerating or stale version
+  // Poll while bundle regenerating or stale version — only on Content Engine, and only
+  // while the browser tab is visible.
   useEffect(() => {
     const needsPoll =
-      conceptRegenPending || (contentBundle != null && contentBundle.version < 7) || !contentBundle;
+      showsBootstrap &&
+      (conceptRegenPending || (contentBundle != null && contentBundle.version < 7) || !contentBundle);
     if (!needsPoll) {
       if (bundlePollRef.current) {
         clearInterval(bundlePollRef.current);
@@ -126,6 +134,7 @@ export default function ContentStudioPanel() {
     }
     if (bundlePollRef.current) return;
     bundlePollRef.current = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
       void loadBootstrap();
     }, conceptRegenPending ? 5000 : 6000);
     return () => {
@@ -134,7 +143,7 @@ export default function ContentStudioPanel() {
         bundlePollRef.current = null;
       }
     };
-  }, [conceptRegenPending, contentBundle, loadBootstrap]);
+  }, [showsBootstrap, conceptRegenPending, contentBundle, loadBootstrap]);
 
   const handleReanalyze = useCallback(async () => {
     setReanalyzeBusy(true);
