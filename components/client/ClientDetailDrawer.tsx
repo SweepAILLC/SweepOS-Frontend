@@ -470,8 +470,10 @@ export default function ClientDetailDrawer({
         alert(`Successfully added ${client.first_name} ${client.last_name} to Brevo!`);
       }
       
-      // Refresh Brevo status in case it changed
+      // Refresh Brevo status in case it changed, then the contact state (the write above
+      // cleared the lookup cache), so the header switches to the Email button.
       await loadBrevoStatus();
+      void checkClientInBrevo();
     } catch (error: any) {
       console.error('Failed to add/update client in Brevo:', error);
       const errorMessage = error.response?.data?.detail || error.message || 'Failed to add/update client in Brevo';
@@ -493,6 +495,7 @@ export default function ClientDetailDrawer({
             updateEnabled: false,
           });
           alert(`Successfully added ${client.first_name} ${client.last_name} to Brevo!`);
+          void checkClientInBrevo();
         } catch (createError: any) {
           alert(`Error adding to Brevo: ${createError.response?.data?.detail || createError.message || 'Failed to create contact'}`);
         }

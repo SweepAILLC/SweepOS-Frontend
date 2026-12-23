@@ -1724,7 +1724,9 @@ class ApiClient {
         const method = (response.config?.method || 'get').toLowerCase();
         if (method !== 'get' && method !== 'head') {
           this.meCache = null;
-          if ((response.config?.url || '').includes('/integrations/brevo/')) this.brevoContactCache.clear();
+          // Contact writes, and connecting or disconnecting a Brevo account, change the answers.
+          const url = response.config?.url || '';
+          if (url.includes('/integrations/brevo/') || url.includes('/oauth/brevo/')) this.brevoContactCache.clear();
         }
         return response;
       },
