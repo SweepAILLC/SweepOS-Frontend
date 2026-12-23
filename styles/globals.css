@@ -35,8 +35,9 @@ html.dark {
   color-scheme: dark;
 }
 
+/* No background on body: it would paint over the glow layer below. html carries it. */
 body {
-  @apply bg-gray-50 text-gray-900 dark:bg-gray-900 dark:text-gray-100;
+  @apply text-gray-900 dark:text-gray-100;
 }
 
 /* Ambient glow on its own fixed layer. A `background-attachment: fixed` body background
