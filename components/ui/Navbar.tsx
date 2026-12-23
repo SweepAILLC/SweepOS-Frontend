@@ -372,7 +372,7 @@ export default function Navbar({
             <div
               className={cx(
                 'mt-0.5 space-y-0.5',
-                !iconOnly && 'ml-5 pl-2 border-l border-gray-200 dark:border-white/10'
+                !iconOnly && 'ml-4 pl-1.5 border-l border-gray-200 dark:border-white/10'
               )}
             >
               {subs.map((item) => {
@@ -387,8 +387,8 @@ export default function Navbar({
                     data-tour={item.sub ? `nav-${item.tab}-${item.sub}` : `nav-${item.tab}`}
                     onClick={() => openSub(item)}
                     className={cx(
-                      'relative w-full flex items-center gap-2 rounded-lg text-sm font-medium transition-colors',
-                      iconOnly ? 'justify-center px-2 py-2' : 'px-2.5 py-1.5',
+                      'relative w-full text-left flex items-center gap-2 rounded-lg text-sm font-medium transition-colors',
+                      iconOnly ? 'justify-center px-2 py-2' : 'px-2 py-1.5',
                       active ? navBtnActive : navBtnInactive,
                       !unlocked && 'opacity-80'
                     )}

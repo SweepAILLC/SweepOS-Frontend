@@ -163,7 +163,7 @@ export default function TerminalDashboard({ showPriorities = true }: TerminalDas
         {/* One date range for the whole Terminal — every metric, chart and table below follows it. */}
         <div className="flex flex-wrap items-start justify-between gap-3 min-w-0">
           <h2 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-gray-100 truncate min-w-0">
-            Terminal
+            Home
           </h2>
           <PageDateRange />
         </div>
