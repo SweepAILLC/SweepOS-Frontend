@@ -711,7 +711,7 @@ export default function Dashboard() {
         >
         {activeTab === 'terminal' && (
           hasTabAccess('terminal') ? (
-            <TerminalDashboard showPriorities={showTerminalPriorities} />
+            <TerminalDashboard showPriorities={showTerminalPriorities} canOpenSales={hasTabAccess('call_library')} />
           ) : (
             <RestrictedTabView tabName="terminal" />
           )

@@ -37,6 +37,8 @@ const LeadsBySource = dynamic(() => import('@/components/terminal/LeadsBySource'
 interface TerminalDashboardProps {
   /** @deprecated Priorities panel removed — prop ignored. */
   showPriorities?: boolean;
+  /** User can open Sales (call_library); gates the KPI snapshot's Full KPIs link. */
+  canOpenSales?: boolean;
 }
 
 /** Home is three sections under one date range, so no single screen runs thousands of pixels. */
@@ -46,7 +48,7 @@ const HOME_SECTIONS: ReadonlyArray<{ key: HomeSub; label: string }> = [
   { key: 'bookings', label: 'Bookings' },
 ];
 
-export default function TerminalDashboard(_props: TerminalDashboardProps) {
+export default function TerminalDashboard({ canOpenSales = false }: TerminalDashboardProps) {
   const { setLoading: setGlobalLoading } = useLoading();
   const router = useRouter();
   const initialSyncStarted = useRef(false);
@@ -168,7 +170,7 @@ export default function TerminalDashboard(_props: TerminalDashboardProps) {
 
               <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-4 sm:gap-6 min-w-0 lg:items-start">
                 <PremiumReveal delayMs={TERMINAL_STAGGER.heroChart}>
-                  <TerminalUnifiedTrendChart />
+                  <TerminalUnifiedTrendChart canOpenSales={canOpenSales} />
                 </PremiumReveal>
                 <div className="flex flex-col gap-4 min-w-0">
                   <PremiumReveal delayMs={TERMINAL_STAGGER.sidebar} className="glass-card p-4 min-w-0">

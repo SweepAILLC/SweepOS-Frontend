@@ -219,7 +219,7 @@ function buildRangeSeries(
   return { rows, granularity: g };
 }
 
-export default function TerminalUnifiedTrendChart() {
+export default function TerminalUnifiedTrendChart({ canOpenSales = false }: { canOpenSales?: boolean } = {}) {
   const [periods, setPeriods] = useState<HealthTrendPeriod[]>([]);
   const [loading, setLoading] = useState(true);
   const [viewportWidth, setViewportWidth] = useState(0);
@@ -591,7 +591,7 @@ export default function TerminalUnifiedTrendChart() {
         rangeStart={pageRange ? pageRange.start ?? '2000-01-01' : undefined}
         rangeEnd={pageRange?.end}
         emptyHint="No KPI entries logged yet. Log daily numbers in Funnels → Organic to start tracking."
-        fullViewHref={{ pathname: '/', query: { tab: 'call_library', salesChannel: 'dms' } }}
+        fullViewHref={canOpenSales ? { pathname: '/', query: { tab: 'call_library', salesChannel: 'dms' } } : undefined}
       />
 
     </div>

@@ -128,6 +128,8 @@ export default function PortalKpiSnapshot({
     return c ? [c] : [];
   });
   const hasData = (snapshot?.days_with_data || 0) > 0;
+  // Older backends average daily rates; only claim totals when the API says so.
+  const ratioRates = cards.some((c) => c.kind === 'pct' && c.aggregation === 'ratio');
   const chartData = (snapshot?.series || []).map((e) => ({
     date: shortDate(e.date),
     Leads: e.total_leads ?? 0,
@@ -155,7 +157,7 @@ export default function PortalKpiSnapshot({
             KPI Snapshot
           </h3>
           <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-            Booking and reply rates, then leads through closes. Rates are totals for the period. Every new conversation counts as a lead, plus inbound ICP leads and paid funnel opt-ins. Call counts are sales calls only.
+            Booking and reply rates, then leads through closes.{ratioRates ? ' Rates are totals for the period.' : ''} Every new conversation counts as a lead, plus inbound ICP leads and paid funnel opt-ins. Call counts are sales calls only.
           </p>
           {fullViewHref ? (
             <Link
