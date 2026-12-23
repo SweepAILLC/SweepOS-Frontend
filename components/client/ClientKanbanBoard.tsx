@@ -1924,7 +1924,7 @@ export default function ClientKanbanBoard({
             <p className="text-xs text-gray-500 dark:text-gray-400 leading-snug max-w-xl">
               {selectedInsightTags.size > 0 ? 'Tags match any selection. ' : ''}
               {balanceDueFilter ? 'Balance due shows clients who paid less than the offer total. ' : ''}
-              Column counts cover the full board.
+              Counts on the filter options cover the full board.
             </p>
           ) : boardView === 'kanban' ? (
             <p className="text-xs text-gray-500 dark:text-gray-400 leading-snug max-w-xl">
