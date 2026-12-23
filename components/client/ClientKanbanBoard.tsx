@@ -1561,7 +1561,7 @@ export default function ClientKanbanBoard({
       <div className="mb-4 space-y-4 min-w-0">
         <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3">
           <div className="flex items-center gap-2 min-w-0">
-            <h2 className="text-lg sm:text-xl font-semibold text-gray-900 dark:text-gray-100">Client Management</h2>
+            <h2 className="text-lg sm:text-xl font-semibold text-gray-900 dark:text-gray-100">Clients</h2>
             {refreshing ? (
               <span className="text-xs text-gray-400 dark:text-gray-500 shrink-0" aria-live="polite">
                 Updating…
@@ -1903,10 +1903,14 @@ export default function ClientKanbanBoard({
               </div>
             ) : null}
           </div>
-          <p className="text-[10px] text-gray-500 dark:text-gray-400 leading-snug max-w-xl">
-            Tags match <strong className="font-medium text-gray-600 dark:text-gray-300">any</strong> selection; balance
-            due adds clients with payments below offer total. Counts are for the full board.{boardView === 'kanban' ? ' Drag across empty board space to select cards; hold Shift to add.' : ''}
-          </p>
+          {boardView === 'kanban' ? (
+            <p
+              className="text-xs text-gray-500 dark:text-gray-400 leading-snug max-w-xl"
+              title="Tags match any selection. Balance due adds clients who paid less than the offer total. Counts cover the full board."
+            >
+              Drag across empty board space to select cards; hold Shift to add.
+            </p>
+          ) : null}
         </div>
 
         {(searchQuery.trim() || selectedInsightTags.size > 0 || balanceDueFilter) && (
