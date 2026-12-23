@@ -154,7 +154,8 @@ export default function Dashboard() {
       const urlTab = params.get('tab');
       if (urlFunnel || urlTab === 'funnels') {
         // A funnel or channel link opens a dashboard, not the funnel list.
-        void (urlFunnel || params.get('channel')
+        const channel = params.get('channel');
+        void (urlFunnel || channel === 'organic' || channel === 'paid'
           ? import('@/components/funnels/FunnelDashboard')
           : import('@/components/FunnelListPanel')
         ).catch(() => {});
@@ -163,7 +164,9 @@ export default function Dashboard() {
       }
       if (urlTab && VALID_TAB_IDS.includes(urlTab as TabId)) {
         const resolved = (urlTab === 'kpi_command_center' ? 'funnels' : urlTab) as DashboardTabId;
-        preloadTab(resolved);
+        // Team KPIs links land on Funnels → Organic, which is the funnel dashboard.
+        if (urlTab === 'kpi_command_center') void import('@/components/funnels/FunnelDashboard').catch(() => {});
+        else preloadTab(resolved);
         setActiveTab(resolved);
         setPipelineMounted(resolved === 'pipeline');
         return;
@@ -235,7 +238,10 @@ export default function Dashboard() {
         setIntelSetupStep(uOnboard.onboarding_intelligence_step ?? null);
         const userIsOwner = String(user.role || '').toLowerCase().trim() === 'owner';
         setIsOwner(userIsOwner);
-        setIsSystemOwner(Boolean((user as { is_system_owner?: boolean }).is_system_owner));
+        const systemOwner = Boolean((user as { is_system_owner?: boolean }).is_system_owner);
+        setIsSystemOwner(systemOwner);
+        // System owners' org_portal (and saved owner tab) is the Admin panel.
+        if (systemOwner) void import('@/components/AdminPanel').catch(() => {});
         const normalizedRole = String(user.role || 'member').toLowerCase().trim();
         setUserRole(normalizedRole);
 
