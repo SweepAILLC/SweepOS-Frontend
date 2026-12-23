@@ -151,6 +151,8 @@ export default function ContentStudioPanel() {
       ) {
         if (bundlePollRef.current) clearInterval(bundlePollRef.current);
         bundlePollRef.current = null;
+        // One last look, so a bundle that finished while the tab was hidden still shows.
+        void loadBootstrap();
         return;
       }
       void loadBootstrap();

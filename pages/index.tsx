@@ -521,7 +521,7 @@ export default function Dashboard() {
     tourStartedRef.current = true;
     const timer = setTimeout(() => {
       startOnboardingTour(
-        { isOwner: isOwner && isMainOrg, userRole, consultingTier, isSystemOwner },
+        { isOwner: isOwner && isMainOrg && !isSystemOwner, userRole, consultingTier, isSystemOwner },
         {
           onDone: () => {
             void apiClient.completeOnboardingForm('product_tour').catch(() => {});
@@ -579,9 +579,11 @@ export default function Dashboard() {
   // A saved/linked ?tab=owner for someone who can't see the Owner tab (see
   // showOwnerPanel below) would otherwise render an empty page.
   useEffect(() => {
-    if (loading || activeTab !== 'owner') return;
+    // Wait for the user itself (not just the loading flag, which a safety timer can
+    // clear early) so a slow /auth/me does not bounce a main-org owner off the tab.
+    if (!currentUserId || activeTab !== 'owner') return;
     if (!(isOwner && isMainOrg && !isSystemOwner)) setActiveTab('terminal');
-  }, [loading, activeTab, isOwner, isMainOrg, isSystemOwner]);
+  }, [currentUserId, activeTab, isOwner, isMainOrg, isSystemOwner]);
 
   if (loading) {
     return (

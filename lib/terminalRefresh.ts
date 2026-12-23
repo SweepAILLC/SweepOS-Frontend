@@ -20,6 +20,20 @@ import {
 } from '@/lib/cache';
 
 const TERMINAL_SYNC_ON_LOAD_KEY = 'terminalSyncOnLoad';
+
+/** Allowance for the server clock running ahead of or behind this browser's. */
+const CLOCK_SKEW_MS = 60_000;
+
+/** When this page loaded; data cached in memory was all fetched after it. */
+function pageLoadedAtMs(): number {
+  if (typeof performance !== 'undefined' && performance.timeOrigin) return performance.timeOrigin;
+  return 0;
+}
+
+/** True when the server says data changed after (or close to) this page load. */
+function changedSincePageLoad(lastUpdatedMs: number): boolean {
+  return lastUpdatedMs > pageLoadedAtMs() - CLOCK_SKEW_MS;
+}
 /** Avoid stacking full syncs when webhook polling fires repeatedly. */
 const MIN_AUTO_REFRESH_GAP_MS = 15_000;
 
@@ -97,10 +111,11 @@ export async function checkStripeWebhookAndRefresh(): Promise<boolean> {
     const { last_updated_ms } = await apiClient.getStripeLastUpdated();
     if (last_updated_ms == null) return false;
     const seen = getSeenStripeDataMs();
-    // No marker yet = first check this browser session. The widgets are loading this
-    // data right now (and a new session already runs a full sync), so record the
-    // marker instead of reporting a change that would refetch every widget again.
-    if (seen === 0) {
+    // No marker yet (first check this browser session): if the data last changed before
+    // this page loaded, everything cached here (an in-memory cache, emptied on reload)
+    // is newer than that change, so record the marker instead of refetching every
+    // widget. A change after page load still invalidates below.
+    if (seen === 0 && !changedSincePageLoad(last_updated_ms)) {
       setSeenStripeDataMs(last_updated_ms);
       return false;
     }
@@ -119,7 +134,7 @@ export async function checkCalendarWebhookAndRefresh(): Promise<boolean> {
     if (last_updated_ms == null) return false;
     const seen = getSeenCalendarDataMs();
     // First check this browser session: seed the marker (see the Stripe check above).
-    if (seen === 0) {
+    if (seen === 0 && !changedSincePageLoad(last_updated_ms)) {
       setSeenCalendarDataMs(last_updated_ms);
       return false;
     }
