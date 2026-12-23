@@ -281,7 +281,8 @@ export default function TerminalKpiRow() {
       {loading && !hasLoadedOnce.current ? (
         <KpiGridSkeleton />
       ) : (
-      <div className="grid grid-cols-7 gap-1 sm:gap-2 min-w-0">
+      {/* Seven across only when there is room; on phones seven columns cut every value off. */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 min-w-0">
         {(
           [
             {
