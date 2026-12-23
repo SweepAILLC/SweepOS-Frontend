@@ -18,6 +18,9 @@ import StoriesTab from '@/components/marketing/StoriesTab';
 
 type SubTab = 'organic' | 'ads' | 'content_engine';
 
+/** Longest Content Engine waits for an ideas bundle it did not ask to regenerate. */
+const BUNDLE_WAIT_MAX_MS = 2 * 60 * 1000;
+
 // Sub-views are chosen from the sidebar (Navbar's Marketing Intel group); these labels title the page.
 const SUB_TABS: { id: SubTab; label: string }[] = [
   { id: 'organic', label: 'Organic' },
@@ -72,6 +75,8 @@ export default function ContentStudioPanel() {
   const [conceptRegenPending, setConceptRegenPending] = useState(false);
   const [reanalyzeMessage, setReanalyzeMessage] = useState<string | null>(null);
   const bundlePollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  /** When the current waiting-for-a-bundle poll began (null = not polling). */
+  const bundlePollStartRef = useRef<number | null>(null);
 
   const applyBootstrap = useCallback((data: ContentStudioBootstrap) => {
     setSalesPlaybookSource(data.sales_playbook?.source === 'fathom' ? 'fathom' : 'default');
@@ -130,11 +135,24 @@ export default function ContentStudioPanel() {
         clearInterval(bundlePollRef.current);
         bundlePollRef.current = null;
       }
+      bundlePollStartRef.current = null;
       return;
     }
     if (bundlePollRef.current) return;
+    if (bundlePollStartRef.current == null) bundlePollStartRef.current = Date.now();
     bundlePollRef.current = setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      // An org with no calls may never get a bundle. Without a regenerate the user
+      // started, stop waiting after 2 minutes; reopening Content Engine checks again.
+      if (
+        !conceptRegenPending &&
+        bundlePollStartRef.current != null &&
+        Date.now() - bundlePollStartRef.current > BUNDLE_WAIT_MAX_MS
+      ) {
+        if (bundlePollRef.current) clearInterval(bundlePollRef.current);
+        bundlePollRef.current = null;
+        return;
+      }
       void loadBootstrap();
     }, conceptRegenPending ? 5000 : 6000);
     return () => {
