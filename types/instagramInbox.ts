@@ -68,7 +68,7 @@ export const INBOX_STAGES: { key: InboxStage; label: string; column: string }[] 
   { key: 'engaged_lead', label: 'Engaged lead', column: 'Engaged' },
   { key: 'booked', label: 'Booked', column: 'Booked' },
   { key: 'no_show', label: 'No show', column: 'No Show' },
-  { key: 'no_close', label: 'No close', column: 'Dead' },
+  { key: 'no_close', label: 'No close', column: 'No Close' },
   { key: 'closed', label: 'Closed', column: 'Active' },
 ];
 
@@ -194,8 +194,8 @@ export interface ThreadCopilot {
   analyzed_at: string | null;
   /** The thread has messages the analysis has not read yet. */
   stale: boolean;
-  /** Lead toggle off or lead closed: no model calls, no suggestions. */
-  paused?: 'not_lead' | 'closed' | null;
+  /** Lead toggle off, lead closed or Instagram disconnected: no model calls, no suggestions. */
+  paused?: 'not_lead' | 'closed' | 'disconnected' | null;
   has_analysis: boolean;
   has_playbook: boolean;
   voice_samples: number;

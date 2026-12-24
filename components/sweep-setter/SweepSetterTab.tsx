@@ -7,6 +7,7 @@ import type { SweepSetterStatus } from '@/types/sweepSetter';
 import ConversationsInbox from './ConversationsInbox';
 import SweepSetterDashboard from './SweepSetterDashboard';
 import SweepSetterOffer from './SweepSetterOffer';
+import { threadIdFromUrl } from '@/lib/inboxLink';
 
 // While provisioning (~15 min) re-check this often; the backend throttles partner calls.
 const PROVISIONING_POLL_MS = 15000;
@@ -126,7 +127,8 @@ function SweepSetterTabInner() {
   const [error, setError] = useState<string | null>(null);
   // Owner preview: start on the dashboard, toggle to the sales page and back.
   const [ownerView, setOwnerView] = useState<'dashboard' | 'offer'>('dashboard');
-  const [view, setView] = useState<View>('setter');
+  // A link to one DM thread lands on the Conversations inbox.
+  const [view, setView] = useState<View>(() => (threadIdFromUrl() ? 'conversations' : 'setter'));
 
   const load = useCallback(async () => {
     try {

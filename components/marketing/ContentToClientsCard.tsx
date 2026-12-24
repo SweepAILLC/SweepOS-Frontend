@@ -101,7 +101,7 @@ export default function ContentToClientsCard({ range }: { range: { start?: strin
   if (error) return <section className="glass-card rounded-xl p-4 text-sm text-gray-500">Could not load content → clients right now.</section>;
   if (!data) return <section className="glass-card rounded-xl p-4 text-sm text-gray-500">Loading content → clients…</section>;
 
-  const { totals, target, consistency, on_vs_off_target: cmp, lag, survey } = data;
+  const { totals, target, consistency, on_vs_off_target: cmp, lag } = data;
   const empty = totals.posts === 0 && totals.organic_clients === 0;
   const perWeek = Number.isInteger(target.posts_per_week) ? String(target.posts_per_week) : target.posts_per_week.toFixed(1);
 
@@ -207,33 +207,6 @@ export default function ContentToClientsCard({ range }: { range: { start?: strin
             <li>{lagSentence('posts', lag.posts, lag.min_weeks, lag.min_clients)}</li>
             {lag.views ? <li>{lagSentence('views', lag.views, lag.min_weeks, lag.min_clients)}</li> : null}
           </ul>
-
-          {survey.responses ? (
-            <div className="rounded-lg border border-gray-200 dark:border-white/10 px-3 py-2 space-y-1">
-              <p className="text-xs text-gray-600 dark:text-gray-300">
-                From {survey.responses} onboarding survey{survey.responses === 1 ? '' : 's'}:
-                {survey.median_days_following_before_buying != null ? (
-                  <>
-                    {' '}clients followed for a median of <span className="font-semibold">{survey.median_days_following_before_buying} days</span> before buying
-                  </>
-                ) : null}
-                {survey.named_content_pct != null ? (
-                  <>
-                    {survey.median_days_following_before_buying != null ? ';' : ''} <span className="font-semibold">{Math.round(survey.named_content_pct)}%</span> named content that helped them decide.
-                  </>
-                ) : null}
-              </p>
-              {survey.quotes.length ? (
-                <ul className="space-y-0.5">
-                  {survey.quotes.map((q, i) => (
-                    <li key={i} className="text-xs italic text-gray-500 dark:text-gray-400 line-clamp-2">
-                      &ldquo;{q}&rdquo;
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-            </div>
-          ) : null}
         </>
       )}
     </section>

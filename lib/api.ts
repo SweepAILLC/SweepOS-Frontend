@@ -25,15 +25,6 @@ import type {
   CloseSurveySubmitPayload,
   CloseSurveySubmitResponse,
 } from '@/types/closeSurvey';
-import type {
-  OnboardingSurveyDashboardResponse,
-  OnboardingSurveyEntryLinkResponse,
-  OnboardingSurveyMetaResponse,
-  OnboardingSurveyOptionsResponse,
-  OnboardingSurveyOptionsUpdatePayload,
-  OnboardingSurveySubmitPayload,
-  OnboardingSurveySubmitResponse,
-} from '@/types/onboardingSurvey';
 import {
   cache,
   CACHE_KEYS,
@@ -207,7 +198,7 @@ export interface InstagramPostCard {
 
 export type InstagramPostTier = 'top' | 'under' | null;
 
-/** Growth read for one post: Jev's when on and confident, else rules (survey picks, follower jump). */
+/** Growth read for one post: Jev's when on and confident, else rules (follower jump). */
 export interface InstagramPostGrowth {
   drove_growth: boolean;
   source: 'jev' | 'rules';
@@ -217,7 +208,6 @@ export interface InstagramPostGrowth {
   /** Jev only. */
   role?: 'audience' | 'sales' | 'none' | null;
   evidence: {
-    survey_picks: number;
     follower_gain: number | null;
     typical_follower_gain: number | null;
     organic_clients_after: number;
@@ -310,13 +300,6 @@ export interface ContentAttribution {
     clients_per_week_after_off_target: number;
   } | null;
   lag: { posts: ContentAttributionLag | null; views: ContentAttributionLag | null; min_weeks: number; min_clients: number };
-  survey: {
-    responses: number;
-    median_days_following_before_buying: number | null;
-    named_content: number;
-    named_content_pct: number | null;
-    quotes: string[];
-  };
 }
 
 export interface InstagramPerformanceSummary {
@@ -363,6 +346,95 @@ export interface InstagramPerformance {
   needs_reconnect?: boolean;
   usage?: string | null;
   username?: string | null;
+}
+
+export interface InstagramStoryFrame {
+  id: string;
+  posted_at: string | null;
+  permalink?: string | null;
+  media_type?: string | null;
+  thumbnail_url?: string | null;
+  views: number | null;
+  reach: number | null;
+  replies: number | null;
+  tap_forward: number | null;
+  tap_back: number | null;
+  exits: number | null;
+  swipe_forward: number | null;
+  tap_forward_rate: number | null;
+  insights_status: string;
+}
+
+export interface InstagramStorySequence {
+  started_at: string;
+  ended_at: string;
+  frames: number;
+  first_frame_views: number | null;
+  first_frame_reach: number | null;
+  last_frame_views: number | null;
+  replies: number | null;
+  reply_rate: number | null;
+  tap_forward_rate: number | null;
+  frame_list: InstagramStoryFrame[];
+}
+
+export interface InstagramStorySummary {
+  sequences: number;
+  frames: number;
+  views: number;
+  replies: number | null;
+  tap_forward_rate: number | null;
+  reply_rate: number | null;
+}
+
+export interface InstagramStoryReport {
+  connected: boolean;
+  summary: InstagramStorySummary;
+  previous: InstagramStorySummary | null;
+  sequences: InstagramStorySequence[];
+  sequence_gap_hours: number;
+  capturing_since: string | null;
+}
+
+export interface StoryAttributionWeek {
+  week_start: string;
+  stories: number;
+  story_views: number;
+  story_replies: number;
+  /** Frames whose reply count Meta withheld (under 5): story_replies is a lower bound. */
+  story_replies_unknown?: number;
+  organic_clients: number;
+  new_client_cash_cents: number;
+  in_progress: boolean;
+  before_capture: boolean;
+  /** The week capture began mid-week: shown, but left out of the links. */
+  partial_capture?: boolean;
+}
+
+export interface StoryAttribution {
+  window: { start: string; end: string; days: number };
+  capturing_since: string | null;
+  weeks: StoryAttributionWeek[];
+  totals: {
+    stories: number;
+    story_views: number;
+    story_replies: number;
+    story_replies_unknown?: number;
+    organic_clients: number;
+    new_client_cash_cents: number;
+    stories_per_client: number | null;
+    story_views_per_client: number | null;
+  };
+  lag: {
+    stories: ContentAttributionLag | null;
+    story_views: ContentAttributionLag | null;
+    story_replies: ContentAttributionLag | null;
+    /** Some weeks' replies were withheld by Meta, so no reply link is drawn. */
+    story_replies_withheld?: boolean;
+    min_weeks: number;
+    min_clients: number;
+    weeks_measured: number;
+  };
 }
 
 export interface StripeConnectionStatus {
@@ -741,6 +813,30 @@ export interface OrgSalesContentTheme {
   closed_won_count?: number;
   first_seen_at?: string | null;
   last_seen_at?: string | null;
+  /** Present when fetched with a source other than "calls". */
+  source?: 'check_in' | 'dm' | null;
+}
+
+/** calls: themes from client calls (default); dm: from Instagram DM threads. */
+export type SalesThemeSource = 'calls' | 'dm' | 'all';
+
+/** A moment the org's DM conversations go quiet at. Each thread counts once, at its latest stall. */
+export interface DmStallPoint {
+  key: string;
+  label: string;
+  description: string | null;
+  playbook_stage: string | null;
+  /** Threads whose latest stall was here. */
+  reached_count: number;
+  /** False until a few threads stalled here: shown as "not enough data yet". */
+  enough_data: boolean;
+  /** Of those, still silent. */
+  stalled_count: number;
+  /** Of those, the lead replied after going quiet. */
+  revived_count: number;
+  median_reply_minutes: number | null;
+  first_seen_at: string | null;
+  last_seen_at: string | null;
 }
 
 export type IntelligenceDocSection = 'voice' | 'business' | 'offers' | 'templates' | 'sales' | 'brand';
@@ -844,12 +940,6 @@ export interface PerformanceEmailDraftsResponse {
  */
 export type ContentStudioStageId = 'TOF' | 'MOF' | 'BOF';
 
-export interface ContentStudioPriorityReference {
-  rank: number;
-  selection_count: number | null;
-  permalink: string;
-}
-
 export interface ContentStudioStageConcept {
   id: string;
   format: 'long' | 'short';
@@ -858,9 +948,18 @@ export interface ContentStudioStageConcept {
   bullets: string[];
   why_for_icp: string;
   funnel_path_to_sale: string;
-  // Set when this concept replicates a post clients picked most in the onboarding survey's
-  // content-gallery step — see content_conversion_service.get_top_selected_content.
-  priority_reference?: ContentStudioPriorityReference | null;
+  // The call and DM themes this concept is built on. Bundles drafted before DM signals have none.
+  evidence?: ContentStudioConceptEvidence[];
+}
+
+export interface ContentStudioConceptEvidence {
+  source: 'call' | 'dm';
+  kind: string; // question | objection | stall_point | theme
+  label: string;
+  quote: string | null;
+  count: number;
+  // DM quotes: the inbox thread it came from (needs inbox access). Never a handle.
+  conversation_id: string | null;
 }
 
 export interface ContentStudioStage {
@@ -1499,7 +1598,7 @@ export type NotificationCategory = 'pipeline' | 'ads' | 'funnel' | 'payment' | '
 
 export interface PipelineNotification {
   id: string;
-  /** Null for rows with no client (ads alerts, onboarding surveys). */
+  /** Null for rows with no client (ads alerts). */
   client_id: string | null;
   /** Pipeline kinds, or the source event for other categories (e.g. "fatigue", "new_payment"). */
   kind: PipelineNotificationKind | string;
@@ -2273,12 +2372,19 @@ class ApiClient {
     await this.client.delete(`/intelligence/documents/${encodeURIComponent(id)}`);
   }
 
+  /** Where the org's DM conversations go quiet, learned from its own threads (worst first). */
+  async getDmStallPoints(limit = 20): Promise<{ stall_points: DmStallPoint[] }> {
+    const response = await this.client.get('/instagram-dm/stall-points', { params: { limit } });
+    return response.data;
+  }
+
   async getOrgSalesContentThemes(
-    opts: { detail?: boolean; kind?: 'objection' | 'question' | 'other' } = {}
+    opts: { detail?: boolean; kind?: 'objection' | 'question' | 'other'; source?: SalesThemeSource } = {}
   ): Promise<{ themes: OrgSalesContentTheme[] }> {
     const params: Record<string, string | boolean> = {};
     if (opts.detail) params.detail = true;
     if (opts.kind) params.kind = opts.kind;
+    if (opts.source && opts.source !== 'calls') params.source = opts.source;
     const response = await this.client.get('/auth/me/sales-content-themes', {
       params: Object.keys(params).length ? params : undefined,
     });
@@ -2556,6 +2662,18 @@ class ApiClient {
     return response.data as InstagramPerformance;
   }
 
+  /** Story sequences with tap-forward rate (CTR) and reply rate, for the shared date-range filter. */
+  async getInstagramStories(window: { start?: string; end: string; compare_start?: string; compare_end?: string }) {
+    const response = await this.client.get('/instagram/stories', { params: window });
+    return response.data as InstagramStoryReport;
+  }
+
+  /** Weekly stories, story views and replies next to organic clients (short ranges reach back to 28 days). */
+  async getStoryAttribution(window: { start?: string; end: string }) {
+    const response = await this.client.get('/instagram/story-attribution', { params: window });
+    return response.data as StoryAttribution;
+  }
+
   /** A day count, or the shared date-range filter's `{ start?, end }` (short ranges reach back to 28 days). */
   async getContentAttribution(window: number | { start?: string; end: string } = 180) {
     const params = typeof window === 'number' ? { days: Math.max(28, window) } : window;
@@ -2783,38 +2901,6 @@ class ApiClient {
     return response.data as CloseSurveyEntryLinkResponse;
   }
 
-  async getOnboardingSurveyEntryLink(regenerate = false) {
-    const response = await this.client.get('/onboarding-survey/entry-link', {
-      params: { regenerate },
-    });
-    return response.data as OnboardingSurveyEntryLinkResponse;
-  }
-
-  async getOnboardingSurveyDashboard() {
-    const response = await this.client.get('/onboarding-survey/dashboard');
-    return response.data as OnboardingSurveyDashboardResponse;
-  }
-
-  async getOnboardingSurveyOptions() {
-    const response = await this.client.get('/onboarding-survey/options');
-    return response.data as OnboardingSurveyOptionsResponse;
-  }
-
-  async updateOnboardingSurveyOptions(body: OnboardingSurveyOptionsUpdatePayload) {
-    const response = await this.client.put('/onboarding-survey/options', body);
-    return response.data as OnboardingSurveyOptionsResponse;
-  }
-
-  // Public post-sale onboarding survey (no auth — org-wide tokenized link)
-  async getOnboardingSurveyMeta(token: string) {
-    const response = await this.client.get(`/onboarding-survey/public/${token}/meta`);
-    return response.data as OnboardingSurveyMetaResponse;
-  }
-
-  async submitOnboardingSurvey(token: string, body: OnboardingSurveySubmitPayload) {
-    const response = await this.client.post(`/onboarding-survey/public/${token}/submit`, body);
-    return response.data as OnboardingSurveySubmitResponse;
-  }
 
   // Public post-sales close survey (no auth — tokenized link)
   async getCloseSurveyMeta(token: string) {
@@ -3979,7 +4065,7 @@ class ApiClient {
     return response.data;
   }
 
-  // Funnels (cached for terminal - LeadsBySource and BookingRateByFunnel both call this)
+  // Funnels (cached for terminal - LeadsBySource calls this)
   async getFunnels(clientId?: string) {
     const cacheKey = clientId ? `${CACHE_KEYS.FUNNELS}_${clientId}` : CACHE_KEYS.FUNNELS;
     if (!clientId) {
@@ -4398,6 +4484,12 @@ class ApiClient {
   async recreateMessagingAngle(angleId: string, channel: MessagingChannel) {
     const response = await this.client.post(`/content-studio/messaging-matrix/angles/${angleId}/recreate`, { channel });
     return response.data as MessagingAngleDraft;
+  }
+
+  /** "Add as angle" on a theme prospects raise that no angle answers yet (admin or owner). */
+  async addMessagingGapAsAngle(themeId: string) {
+    const response = await this.client.post(`/content-studio/messaging-matrix/gaps/${themeId}/angle`);
+    return response.data as MessagingAngle;
   }
 
   // Funnel Simulator — omit orgId for the current user's own portal (self-service

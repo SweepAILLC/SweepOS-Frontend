@@ -9,7 +9,9 @@ export interface Client {
   instagram?: string;
   /** Set when the lead is marked dialled from the pipeline. */
   dialed_at?: string | null;
-  lifecycle_state: 'cold_lead' | 'engaged' | 'booked' | 'no_show' | 'active' | 'offboarding' | 'dead';
+  lifecycle_state: 'cold_lead' | 'engaged' | 'booked' | 'no_show' | 'no_close' | 'active' | 'offboarding' | 'dead';
+  /** Booked cards, on the board list: the sales call the card waits on (naive UTC). */
+  booked_call?: { call_at: string; booked_at: string } | null;
   source_channel?: 'organic' | 'paid' | null;
   source_funnel_id?: string | null;
   last_activity_at?: string;

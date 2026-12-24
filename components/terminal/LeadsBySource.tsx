@@ -49,7 +49,7 @@ export default function LeadsBySource({ onLoadComplete }: LeadsBySourceProps = {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reload when the page range changes
   }, [winKey]);
 
-  // Live polling: avoid forceRefresh — same N×analytics pattern as BookingRateByFunnel.
+  // Live polling: avoid forceRefresh, which would refetch analytics for every funnel.
   useEffect(() => {
     const interval = setInterval(() => loadLeadSources(false, false), 60 * 1000);
     return () => clearInterval(interval);

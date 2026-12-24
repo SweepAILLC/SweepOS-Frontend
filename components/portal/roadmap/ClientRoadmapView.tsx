@@ -1,7 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { requestOpenSop } from '@/components/portal/PortalSopDrawer';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import {
   CONTENT_RATE_KEYS,
   PACE_LABEL,
@@ -96,14 +97,18 @@ const compactCount = (v: number) => new Intl.NumberFormat(undefined, { notation:
 type ContentBasis = ContentRateSource | 'mixed';
 const CONTENT_SOURCE_LABEL: Record<ContentBasis, string> = {
   coach: 'set by coach',
-  history: 'from your last 180 days',
-  mixed: 'coach-set and from your last 180 days',
-  starter: 'starter estimate until there are 5 organic clients',
+  history: 'from this account’s own content',
+  mixed: 'coach-set and from this account’s own content',
+  starter: 'assumes every client is organic until the first client closes',
+  none: 'expected numbers start after your first organic client',
+  no_data: 'no data yet',
 };
-/** One honest label for the content rates: any estimate wins, then a coach/history mix. */
+/** One honest label for the content rates shown (rows with no data are hidden). */
 function worstSource(sources: Record<ContentRateKey, ContentRateSource>): ContentBasis {
-  const all = Object.values(sources);
-  if (all.includes('starter')) return 'starter';
+  const all = (Object.entries(sources) as [ContentRateKey, ContentRateSource][])
+    .filter(([k, v]) => k !== 'organicPct' && v !== 'no_data')
+    .map(([, v]) => v);
+  if (all.includes('none')) return 'none';
   return all.includes('coach') && all.includes('history') ? 'mixed' : all.includes('coach') ? 'coach' : 'history';
 }
 
@@ -243,6 +248,16 @@ export default function ClientRoadmapView({
   const [newTask, setNewTask] = useState('');
   const [newGoal, setNewGoal] = useState('');
   const [note, setNote] = useState('');
+  // Delete confirm: a task or a month goal, held until the user confirms.
+  const [pendingDelete, setPendingDelete] = useState<
+    { kind: 'task'; id: string; label: string } | { kind: 'goal'; id: string; label: string } | null
+  >(null);
+  // Last target, so the dialog keeps its text while it fades out after closing.
+  const [lastDelete, setLastDelete] = useState<{ kind: 'task' | 'goal'; label: string }>({ kind: 'task', label: '' });
+  const deleteInFlight = useRef(false);
+  useEffect(() => {
+    if (pendingDelete) setLastDelete({ kind: pendingDelete.kind, label: pendingDelete.label });
+  }, [pendingDelete]);
 
   const load = useCallback(
     async (wk: string | null) => {
@@ -333,7 +348,7 @@ export default function ClientRoadmapView({
   // Same chain for every funnel. Bars build through the month toward the month's goal and
   // start over next month; this week's numbers sit underneath. Targets all follow the month goal.
   const mtd = wk.month_to_date;
-  const metric = (label: string, key: TargetKey | 'posts' | 'views', kind: 'count' | 'money' | 'content' = 'count') => ({
+  const metric = (label: string, key: TargetKey | 'posts' | 'stories' | 'views', kind: 'count' | 'money' | 'content' = 'count') => ({
     label,
     key,
     money: kind === 'money',
@@ -351,9 +366,20 @@ export default function ClientRoadmapView({
     metric('New clients', 'closes'),
     metric('Cash collected', 'revenue_cents', 'money'),
   ];
-  // Content model: posts and views this month's new-client target needs (Instagram actuals).
-  const contentMetrics = [metric('Posts', 'posts', 'content'), metric('Views', 'views', 'content')];
+  // Content model: posts, stories and views (post + story views) this month's new-client
+  // target needs, against Instagram actuals. Only content the org has data for is shown.
   const cm = header.content_model;
+  const has = cm?.available ?? { posts: false, stories: false };
+  // Views count story views only when the views target does (no story views per client
+  // measured yet means a posts-only target, compared with posts-only actuals).
+  const viewsWithStories = has.stories && (cm?.views_basis ?? 'posts_and_stories') === 'posts_and_stories';
+  const viewsLabel =
+    has.posts && has.stories ? (viewsWithStories ? 'Views (posts + stories)' : 'Views (posts only)') : 'Views';
+  const contentMetrics = [
+    ...(has.posts ? [metric('Posts', 'posts', 'content')] : []),
+    ...(has.stories ? [metric('Stories', 'stories', 'content')] : []),
+    ...(has.posts || has.stories ? [metric(viewsLabel, 'views', 'content')] : []),
+  ];
   const monthWeeks = view.weeks.filter((w) => w.month_index === wk.month_index);
   const weekMonth = months.find((m) => m.month_index === wk.month_index);
   const weekMonthLabel = weekMonth ? monthLabel(weekMonth) : `Month ${wk.month_index}`;
@@ -412,7 +438,7 @@ export default function ClientRoadmapView({
           </button>
         ) : null}
         {t.source === 'client' || coach ? (
-          <button type="button" onClick={() => run(() => deleteTask(t.id, orgId))} disabled={busy} className="text-gray-400 hover:text-red-500 text-xs opacity-0 group-hover:opacity-100 focus:opacity-100" aria-label={`Delete "${t.title}"`}>
+          <button type="button" onClick={() => setPendingDelete({ kind: 'task', id: t.id, label: t.title })} disabled={busy} className="text-gray-400 hover:text-red-500 text-xs opacity-0 group-hover:opacity-100 focus:opacity-100 [@media(hover:none)]:opacity-100" aria-label={`Delete "${t.title}"`}>
             ✕
           </button>
         ) : null}
@@ -484,10 +510,11 @@ export default function ClientRoadmapView({
                 .join(' · ')}
             </p>
           ) : null}
-          {header.required_inputs.posts != null || header.required_inputs.views != null ? (
-            <p className="text-[11px] text-gray-500 truncate" title="Posts and views to bring in the organic share of those clients">
+          {header.required_inputs.posts != null || header.required_inputs.stories != null || header.required_inputs.views != null ? (
+            <p className="text-[11px] text-gray-500 truncate" title="Posts, stories and views (post + story) to bring in the organic share of those clients">
               {[
                 header.required_inputs.posts != null ? `~${num(header.required_inputs.posts, 0)} posts` : null,
+                header.required_inputs.stories != null ? `~${num(header.required_inputs.stories, 0)} stories` : null,
                 header.required_inputs.views != null ? `~${compactCount(header.required_inputs.views)} views` : null,
               ]
                 .filter(Boolean)
@@ -714,11 +741,11 @@ export default function ClientRoadmapView({
                   </div>
                   <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">{weekMonthLabel} so far</p>
                   <ul className="space-y-2 -mt-1">
-                    {[...metrics, ...contentMetrics].map((m) => {
+                    {[...metrics, ...contentMetrics].map((m, i) => {
                       const fmt = (v: number) => (m.money ? money(v) : m.key === 'views' ? compactCount(v) : num(v, 0));
                       return (
                         <li key={m.label}>
-                          {m.key === 'posts' ? (
+                          {i === metrics.length ? (
                             <p className="pt-1 pb-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-500 border-t border-gray-200 dark:border-white/10">
                               Content needed
                               {cm ? (
@@ -806,7 +833,7 @@ export default function ClientRoadmapView({
                         <Inline value={g.text} editable={editLive} maxLength={300} onSave={(v) => saveGoals(v ? month.intangible_goals.map((x) => (x.id === g.id ? { ...x, text: v } : x)) : month.intangible_goals.filter((x) => x.id !== g.id))} />
                       </span>
                       {editLive ? (
-                        <button type="button" onClick={() => saveGoals(month.intangible_goals.filter((x) => x.id !== g.id))} className="text-xs text-gray-400 hover:text-red-500 opacity-0 group-hover:opacity-100 focus:opacity-100" aria-label={`Remove goal "${g.text}"`}>
+                        <button type="button" onClick={() => setPendingDelete({ kind: 'goal', id: g.id, label: g.text })} disabled={busy} className="text-xs text-gray-400 hover:text-red-500 opacity-0 group-hover:opacity-100 focus:opacity-100 [@media(hover:none)]:opacity-100" aria-label={`Remove goal "${g.text}"`}>
                           ✕
                         </button>
                       ) : null}
@@ -893,11 +920,19 @@ export default function ClientRoadmapView({
             {cm ? (
               <div className="mt-2">
                 <p className="text-[10px] font-semibold uppercase tracking-wide text-gray-500 mb-1">Content model</p>
-                <div className="grid grid-cols-3 gap-1 text-center">
-                  {CONTENT_RATE_KEYS.map((k) => {
+                <div className="grid grid-cols-4 gap-1 text-center">
+                  {CONTENT_RATE_KEYS.filter((k) => cm.sources[k] !== 'no_data').map((k) => {
                     const v = cm.rates[k];
-                    const label = k === 'organicPct' ? 'From organic' : k === 'postsPerClient' ? 'Posts / client' : 'Views / client';
-                    const shown = k === 'organicPct' ? `${num(v, 0)}%` : k === 'viewsPerClient' ? compactCount(v) : num(v, 1);
+                    const label =
+                      k === 'organicPct'
+                        ? 'From organic'
+                        : k === 'postsPerClient'
+                          ? 'Posts / client'
+                          : k === 'storiesPerClient'
+                            ? 'Stories / client'
+                            : 'Views / client';
+                    const shown =
+                      v == null ? '—' : k === 'organicPct' ? `${num(v, 0)}%` : k === 'viewsPerClient' ? compactCount(v) : num(v, 1);
                     const src = cm.sources[k];
                     return (
                       <div key={k} className="rounded bg-gray-50 dark:bg-white/[0.04] px-1 py-1" title={CONTENT_SOURCE_LABEL[src]}>
@@ -923,9 +958,26 @@ export default function ClientRoadmapView({
                   })}
                 </div>
                 <p className="mt-1 text-[10px] text-gray-400">
-                  {worstSource(cm.sources) === 'starter'
-                    ? 'Estimates until this account has 5 organic clients.'
-                    : `Last ${cm.history.window_days} days: ${cm.history.posts} posts, ${compactCount(cm.history.views)} views, ${cm.history.organic_clients} organic clients.`}
+                  {!has.posts && !has.stories
+                    ? 'No posts or stories synced yet, so no content targets.'
+                    : worstSource(cm.sources) === 'none'
+                      ? 'Content targets start after this account’s first organic client.'
+                      : `Last ${cm.history.window_days} days: ${[
+                          has.posts ? `${cm.history.posts} posts` : null,
+                          has.stories ? `${cm.history.stories ?? 0} stories` : null,
+                          `${compactCount(cm.history.views + (viewsWithStories ? cm.history.story_views ?? 0 : 0))} views`,
+                          `${cm.history.organic_clients} organic clients`,
+                        ]
+                          .filter(Boolean)
+                          .join(', ')}.${cm.history.low_sample ? ' Early estimate (under 5 organic clients).' : ''}${
+                          cm.history.story_low_sample
+                            ? ' Stories: early estimate (under 5 organic clients since story capture began).'
+                            : ''
+                        }${
+                          has.posts && has.stories && !viewsWithStories
+                            ? ' Story views join the views target once story views per organic client can be measured.'
+                            : ''
+                        }`}
                   {editLive ? ' Click a value to set it; clear it to go back.' : ''}
                 </p>
               </div>
@@ -954,6 +1006,30 @@ export default function ClientRoadmapView({
           ) : null}
         </div>
       </div>
+      <ConfirmDialog
+        isOpen={pendingDelete !== null}
+        onClose={() => setPendingDelete(null)}
+        variant="danger"
+        busy={busy}
+        title={lastDelete.kind === 'goal' ? 'Remove this goal?' : 'Delete this task?'}
+        description={`\u201c${lastDelete.label}\u201d will be removed from the roadmap.`}
+        confirmLabel={lastDelete.kind === 'goal' ? 'Remove goal' : 'Delete task'}
+        onConfirm={async () => {
+          const target = pendingDelete;
+          if (!target || deleteInFlight.current) return;
+          deleteInFlight.current = true;
+          try {
+            if (target.kind === 'task') {
+              await run(() => deleteTask(target.id, orgId));
+            } else if (month.intangible_goals.some((x) => x.id === target.id)) {
+              await saveGoals(month.intangible_goals.filter((x) => x.id !== target.id));
+            }
+          } finally {
+            deleteInFlight.current = false;
+            setPendingDelete(null);
+          }
+        }}
+      />
     </div>
   );
 }

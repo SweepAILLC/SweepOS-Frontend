@@ -104,7 +104,7 @@ export default function InstagramDmIntegrationCard({
       <p className={muted}>
         One connection for your Instagram professional account, through Sweep&apos;s own Meta app. Your DMs come into the
         Conversations inbox: every thread, which ad or link started it, and who is still waiting on a reply. Your posts
-        and their insights feed content performance in Marketing Intel.
+        and their insights feed content performance in Marketing.
       </p>
 
       <div className={panel}>

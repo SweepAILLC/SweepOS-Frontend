@@ -7,6 +7,7 @@ import {
   computeLeadFollowUpBar,
   followUpIsoToDateInput,
   dateInputToFollowUpIso,
+  hasFollowUpDate,
   LEAD_PIPELINE_COLUMNS,
 } from '@/lib/leadFollowUp';
 import {
@@ -302,9 +303,8 @@ export default function ClientDetailDrawer({
         updateData.program_end_date = dateInputToProgramIso(snapshot.program_end_date) ?? null;
       }
 
-      const isLeadClient =
-        (LEAD_PIPELINE_COLUMNS as readonly string[]).includes(client.lifecycle_state);
-      if (isLeadClient) {
+      // Only lead columns with a follow-up date (not Booked or No Close) save one.
+      if (hasFollowUpDate(client.lifecycle_state)) {
         const currentInput = followUpIsoToDateInput(
           typeof client.meta?.follow_up_due_at === 'string' ? client.meta.follow_up_due_at : null,
         );

@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/router';
 import { useCallback, useEffect, useState } from 'react';
 import {
   apiClient,
@@ -11,6 +12,7 @@ import {
 import { formatApiError } from '@/lib/apiError';
 import { useDateRange } from '@/contexts/DateRangeContext';
 import CommonClientQuestions from '@/components/sales/CommonClientQuestions';
+import DmSalesDashboard from '@/components/sales/DmSalesDashboard';
 
 const card = 'rounded-xl border border-gray-200 dark:border-gray-700/70 bg-white/80 dark:bg-gray-900/40 p-4';
 
@@ -136,7 +138,61 @@ function WeaknessRow({ w, max }: { w: SalesDashboardWeakness; max: number }) {
   );
 }
 
+type Channel = 'calls' | 'dms';
+
+const CHANNELS: { id: Channel; label: string }[] = [
+  { id: 'calls', label: 'Calls' },
+  { id: 'dms', label: 'DMs' },
+];
+
+function parseChannel(raw: unknown): Channel {
+  const v = Array.isArray(raw) ? raw[0] : raw;
+  return v === 'dms' ? 'dms' : 'calls';
+}
+
+/** Sales Dashboard: Calls (analyzed sales calls) or DMs (Instagram DM KPIs and signals). */
 export default function SalesDashboard() {
+  const router = useRouter();
+  const channel = parseChannel(router.query.salesChannel);
+  const pick = (next: Channel) => {
+    if (next === channel) return;
+    const query = { ...router.query };
+    if (next === 'dms') query.salesChannel = 'dms';
+    else delete query.salesChannel;
+    void router.replace({ pathname: router.pathname, query }, undefined, { shallow: true });
+  };
+  // Wait for the query, so a ?salesChannel=dms link never shows (and loads) Calls first.
+  if (!router.isReady) return null;
+  return (
+    <div className="space-y-6">
+      <div
+        className="flex gap-1 p-1 rounded-xl bg-gray-100/80 dark:bg-gray-800/60 w-fit"
+        role="tablist"
+        aria-label="Sales channel"
+      >
+        {CHANNELS.map((c) => (
+          <button
+            key={c.id}
+            type="button"
+            role="tab"
+            aria-selected={channel === c.id}
+            onClick={() => pick(c.id)}
+            className={`px-4 py-1.5 rounded-lg text-sm font-medium transition-colors ${
+              channel === c.id
+                ? 'bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 shadow-sm'
+                : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
+            }`}
+          >
+            {c.label}
+          </button>
+        ))}
+      </div>
+      {channel === 'dms' ? <DmSalesDashboard /> : <CallsDashboard />}
+    </div>
+  );
+}
+
+function CallsDashboard() {
   // Range comes from the tab header's shared date picker (PageDateRange).
   const { params } = useDateRange();
   const { start, end } = params;
@@ -293,7 +349,7 @@ export default function SalesDashboard() {
             </section>
           </div>
 
-          <CommonClientQuestions />
+          <CommonClientQuestions source="calls" />
 
           <section className={card}>
             <SectionTitle

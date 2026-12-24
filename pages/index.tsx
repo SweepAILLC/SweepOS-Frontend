@@ -1,26 +1,16 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, type ComponentProps } from 'react';
 import { flushSync } from 'react-dom';
 import { useRouter } from 'next/router';
+import dynamic, { type DynamicOptionsLoadingProps } from 'next/dynamic';
+import type IntelligenceSetupModalComponent from '@/components/intelligence/IntelligenceSetupModal';
 import { apiClient } from '@/lib/api';
 import Navbar, { type TabId } from '@/components/ui/Navbar';
 import { useSidebar } from '@/contexts/SidebarContext';
-import TerminalDashboard from '@/components/terminal/TerminalDashboard';
-import PipelineDashboard from '@/components/pipeline/PipelineDashboard';
 import PipelineNotificationBell from '@/components/pipeline/PipelineNotificationBell';
-import FunnelListPanel from '@/components/FunnelListPanel';
-import FunnelDashboard from '@/components/funnels/FunnelDashboard';
 import { DateRangeProvider } from '@/contexts/DateRangeContext';
-import AdminPanel from '@/components/AdminPanel';
 import RestrictedTabView from '@/components/ui/RestrictedTabView';
-import SettingsPanel from '@/components/ui/SettingsPanel';
-import IntelligencePanel from '@/components/ui/IntelligencePanel';
-import ContentStudioPanel from '@/components/ui/ContentStudioPanel';
-import SalesDataPanel, { parseSalesDataSub } from '@/components/ui/SalesDataPanel';
-import ResourcesPanel from '@/components/ui/ResourcesPanel';
-import AutomationsTab from '@/components/automations/AutomationsTab';
-import SweepSetterTab from '@/components/sweep-setter/SweepSetterTab';
-import OrgPortalPanel, { parsePortalSection } from '@/components/portal/OrgPortalPanel';
 import PortalCtaNoticeBanner from '@/components/portal/PortalCtaNoticeBanner';
+import { parsePortalSection, parseSalesDataSub } from '@/lib/navSubs';
 import { peekPendingSopLink } from '@/lib/sopLink';
 import type { ConsultingTier } from '@/types/admin';
 import {
@@ -39,7 +29,95 @@ import {
 import { useLoading } from '@/contexts/LoadingContext';
 import { clearSessionCaches } from '@/lib/cache';
 import { startOnboardingTour } from '@/lib/onboardingTour';
-import IntelligenceSetupModal from '@/components/intelligence/IntelligenceSetupModal';
+
+function TabLoading({ error, retry }: DynamicOptionsLoadingProps) {
+  // next/dynamic renders this same component when the chunk import fails (network drop,
+  // or old chunk hashes gone after a deploy). Show that instead of "Loading…" forever.
+  if (error) {
+    return (
+      <div className="py-16 text-center text-sm text-gray-600 dark:text-gray-300" role="alert">
+        <p>Couldn&apos;t load this tab.</p>
+        <div className="mt-3 flex justify-center gap-2">
+          {retry ? (
+            <button
+              type="button"
+              onClick={retry}
+              className="rounded-md border border-gray-300 px-3 py-1.5 text-sm hover:bg-gray-50 dark:border-white/15 dark:hover:bg-white/5"
+            >
+              Retry
+            </button>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="rounded-md border border-gray-300 px-3 py-1.5 text-sm hover:bg-gray-50 dark:border-white/15 dark:hover:bg-white/5"
+          >
+            Reload page
+          </button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="py-16 text-center text-sm text-gray-500 dark:text-gray-400" role="status">
+      Loading…
+    </div>
+  );
+}
+
+type SetupModalProps = ComponentProps<typeof IntelligenceSetupModalComponent>;
+
+/** Stands in when the setup modal's chunk fails: defer setup for this visit so the tour can run. */
+function SetupModalUnavailable({ onLater }: SetupModalProps) {
+  useEffect(() => {
+    onLater();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- defer once on mount
+  }, []);
+  return null;
+}
+
+// Each tab is its own chunk, fetched the first time it opens, so the first page load
+// carries only the shell and the tab the user lands on.
+const TerminalDashboard = dynamic(() => import('@/components/terminal/TerminalDashboard'), { loading: TabLoading });
+const PipelineDashboard = dynamic(() => import('@/components/pipeline/PipelineDashboard'), { loading: TabLoading });
+const FunnelListPanel = dynamic(() => import('@/components/FunnelListPanel'), { loading: TabLoading });
+const FunnelDashboard = dynamic(() => import('@/components/funnels/FunnelDashboard'), { loading: TabLoading });
+const AdminPanel = dynamic(() => import('@/components/AdminPanel'), { loading: TabLoading });
+const SettingsPanel = dynamic(() => import('@/components/ui/SettingsPanel'), { loading: TabLoading });
+const IntelligencePanel = dynamic(() => import('@/components/ui/IntelligencePanel'), { loading: TabLoading });
+const ContentStudioPanel = dynamic(() => import('@/components/ui/ContentStudioPanel'), { loading: TabLoading });
+const SalesDataPanel = dynamic(() => import('@/components/ui/SalesDataPanel'), { loading: TabLoading });
+const ResourcesPanel = dynamic(() => import('@/components/ui/ResourcesPanel'), { loading: TabLoading });
+const AutomationsTab = dynamic(() => import('@/components/automations/AutomationsTab'), { loading: TabLoading });
+const SweepSetterTab = dynamic(() => import('@/components/sweep-setter/SweepSetterTab'), { loading: TabLoading });
+const OrgPortalPanel = dynamic(() => import('@/components/portal/OrgPortalPanel'), { loading: TabLoading });
+const IntelligenceSetupModal = dynamic<SetupModalProps>(() =>
+  import('@/components/intelligence/IntelligenceSetupModal').catch(() => ({ default: SetupModalUnavailable }))
+);
+
+/**
+ * Start fetching the landing tab's chunk while /auth/me is still in flight, so the
+ * split costs no extra wait on the first load. Same paths as above: one chunk each.
+ */
+function preloadTab(tab: TabId): void {
+  const loaders: Partial<Record<TabId, () => Promise<unknown>>> = {
+    terminal: () => import('@/components/terminal/TerminalDashboard'),
+    pipeline: () => import('@/components/pipeline/PipelineDashboard'),
+    funnels: () => import('@/components/FunnelListPanel'),
+    content_studio: () => import('@/components/ui/ContentStudioPanel'),
+    call_library: () => import('@/components/ui/SalesDataPanel'),
+    automations: () => import('@/components/automations/AutomationsTab'),
+    sweep_setter: () => import('@/components/sweep-setter/SweepSetterTab'),
+    resources: () => import('@/components/ui/ResourcesPanel'),
+    settings: () => import('@/components/ui/SettingsPanel'),
+    intelligence: () => import('@/components/ui/IntelligencePanel'),
+    org_portal: () => import('@/components/portal/OrgPortalPanel'),
+    owner: () => import('@/components/AdminPanel'),
+  };
+  void loaders[tab]?.().catch(() => {
+    /* the tab's own dynamic() load shows its error state (TabLoading) with Retry */
+  });
+}
 
 export default function Dashboard() {
   const router = useRouter();
@@ -93,6 +171,7 @@ export default function Dashboard() {
   );
   const [notification, setNotification] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [organizationName, setOrganizationName] = useState<string | null>(null);
+  const [userEmail, setUserEmail] = useState<string | null>(null);
   const [automationsAwaitingApproval, setAutomationsAwaitingApproval] = useState(0);
   const [consultingTier, setConsultingTier] = useState<ConsultingTier | null>(null);
   // Client SOP library: a right-hand rail available on every dashboard tab.
@@ -116,17 +195,27 @@ export default function Dashboard() {
       const urlFunnel = params.get('funnelId');
       const urlTab = params.get('tab');
       if (urlFunnel || urlTab === 'funnels') {
+        // A funnel or channel link opens a dashboard, not the funnel list.
+        const channel = params.get('channel');
+        void (urlFunnel || channel === 'organic' || channel === 'paid'
+          ? import('@/components/funnels/FunnelDashboard')
+          : import('@/components/FunnelListPanel')
+        ).catch(() => {});
         setActiveTab('funnels');
         return;
       }
       if (urlTab && VALID_TAB_IDS.includes(urlTab as TabId)) {
         const resolved = (urlTab === 'kpi_command_center' ? 'funnels' : urlTab) as DashboardTabId;
+        // Team KPIs links land on Funnels → Organic, which is the funnel dashboard.
+        if (urlTab === 'kpi_command_center') void import('@/components/funnels/FunnelDashboard').catch(() => {});
+        else preloadTab(resolved);
         setActiveTab(resolved);
         setPipelineMounted(resolved === 'pipeline');
         return;
       }
     }
     const tab = getInitialTab();
+    preloadTab(tab);
     setActiveTab(tab);
     setPipelineMounted(tab === 'pipeline');
   }, []);
@@ -178,6 +267,7 @@ export default function Dashboard() {
         if (!isMounted) return;
 
         if (user.id) setCurrentUserId(String(user.id));
+        setUserEmail(typeof user.email === 'string' && user.email ? user.email : null);
         const uOnboard = user as {
           onboarding_call_booked?: boolean;
           onboarding_tour_completed?: boolean;
@@ -190,7 +280,10 @@ export default function Dashboard() {
         setIntelSetupStep(uOnboard.onboarding_intelligence_step ?? null);
         const userIsOwner = String(user.role || '').toLowerCase().trim() === 'owner';
         setIsOwner(userIsOwner);
-        setIsSystemOwner(Boolean((user as { is_system_owner?: boolean }).is_system_owner));
+        const systemOwner = Boolean((user as { is_system_owner?: boolean }).is_system_owner);
+        setIsSystemOwner(systemOwner);
+        // System owners' org_portal (and saved owner tab) is the Admin panel.
+        if (systemOwner) void import('@/components/AdminPanel').catch(() => {});
         const normalizedRole = String(user.role || 'member').toLowerCase().trim();
         setUserRole(normalizedRole);
 
@@ -436,6 +529,8 @@ export default function Dashboard() {
           // Stripping the query here snapped every sub-tab click back to Overview.
         } else if (tabValue === 'call_library') {
           // Keep ?sub=… for Sales Data (Sales Dashboard | Call Library) and the &call=… preselect.
+        } else if (tabValue === 'sweep_setter' && typeof router.query.thread === 'string') {
+          // Keep ?thread=<id> for the inbox (evidence chips link to a DM thread); the inbox clears it.
         } else if (tabValue === 'org_portal' && subParam) {
           // Keep ?sub=roadmap|learning|book_call for the consulting Program.
         } else {
@@ -606,20 +701,21 @@ export default function Dashboard() {
         tabPermissions={tabPermissions}
         userRole={userRole || 'member'}
         organizationName={organizationName}
+        userEmail={userEmail}
         automationsAwaitingApproval={automationsAwaitingApproval}
         consultingTier={consultingTier}
         isSystemOwner={isSystemOwner}
+        renderNotifications={
+          hasTabAccess('pipeline')
+            ? (placement) => (
+                <PipelineNotificationBell
+                  placement={placement}
+                  onOpenPipeline={() => handleTabChange('pipeline')}
+                />
+              )
+            : undefined
+        }
       />
-
-      {hasTabAccess('pipeline') && (
-        // Bottom-right so it never sits on a page header's controls; clears the SOP rail when shown.
-        <div
-          className="fixed bottom-4 z-[60] sm:bottom-6"
-          style={{ right: '1rem' }}
-        >
-          <PipelineNotificationBell onOpenPipeline={() => handleTabChange('pipeline')} />
-        </div>
-      )}
 
       {notification && (
         <div className={`fixed top-[calc(var(--app-mobile-topbar-height,0px)+env(safe-area-inset-top,0px)+0.75rem)] right-3 z-[65] p-3 sm:p-4 rounded-lg shadow-lg max-w-[min(24rem,calc(100vw-1.5rem))] lg:top-4 ${
@@ -646,11 +742,11 @@ export default function Dashboard() {
         }`}
       >
         <PortalCtaNoticeBanner />
+        {/* One page container for every tab: same padding and left edge. Only the Pipeline
+            board, which scrolls sideways, uses the full width on very wide screens. */}
         <main
-          className={`min-w-0 mx-auto px-3 sm:px-4 lg:px-5 py-3 sm:py-6 overflow-x-hidden ${
-            activeTab === 'pipeline' || activeTab === 'terminal' || activeTab === 'org_portal' || activeTab === 'kpi_command_center'
-              ? 'max-w-none w-full'
-              : 'max-w-7xl'
+          className={`min-w-0 w-full mx-auto px-3 sm:px-4 lg:px-6 py-3 sm:py-6 overflow-x-hidden ${
+            activeTab === 'pipeline' ? 'max-w-none' : 'max-w-[1600px]'
           }`}
         >
         {activeTab === 'terminal' && (

@@ -3,10 +3,11 @@
 import Link from 'next/link';
 import {
   ContentStudioBundle,
-  ContentStudioPriorityReference,
+  ContentStudioConceptEvidence,
   ContentStudioStage,
   ContentStudioStageId,
 } from '@/lib/api';
+import { inboxThreadHref } from '@/lib/inboxLink';
 
 const STAGES: ContentStudioStageId[] = ['TOF', 'MOF', 'BOF'];
 
@@ -77,19 +78,68 @@ function FormatBadge({ format }: { format: string }) {
   );
 }
 
-function PriorityReferenceBadge({ reference }: { reference: ContentStudioPriorityReference }) {
-  const clientCount = reference.selection_count ?? 0;
+const EVIDENCE_KIND: Record<string, string> = {
+  question: 'question',
+  objection: 'objection',
+  stall_point: 'stall point',
+};
+
+function evidenceCountText(ev: ContentStudioConceptEvidence): string {
+  if (!ev.count) return '';
+  if (ev.kind === 'stall_point') return `${ev.count} stalled`;
+  if (ev.source === 'dm') return `${ev.count} DM${ev.count === 1 ? '' : 's'}`;
+  return `${ev.count} call${ev.count === 1 ? '' : 's'}`;
+}
+
+/** Where this idea came from: the call or DM theme, its count, one prospect quote, and for a
+ * DM quote a link to the thread. Small rounded chips like FormatBadge. */
+function EvidenceChips({ evidence }: { evidence: ContentStudioConceptEvidence[] }) {
   return (
-    <a
-      href={reference.permalink}
-      target="_blank"
-      rel="noreferrer"
-      className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full bg-amber-400/15 text-amber-700 dark:text-amber-300 hover:underline"
-      title="Based on a post clients told you (via the onboarding survey) made them want to work with you"
-    >
-      Based on your #{reference.rank} most-selected onboarding video ({clientCount} client
-      {clientCount === 1 ? '' : 's'})
-    </a>
+    <div className="flex flex-col gap-1.5" aria-label="Evidence for this idea">
+      {evidence.map((ev, i) => {
+        const isDm = ev.source === 'dm';
+        const kind = EVIDENCE_KIND[ev.kind] ?? 'theme';
+        const count = evidenceCountText(ev);
+        const chip = (
+          <span
+            className={`inline-flex max-w-full items-center gap-1 text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full ${
+              isDm
+                ? 'bg-sky-500/15 text-sky-800 dark:text-sky-200'
+                : 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-200'
+            }`}
+          >
+            <span className="shrink-0">{isDm ? 'DMs' : 'Calls'}</span>
+            <span aria-hidden="true">·</span>
+            <span className="truncate normal-case font-medium">
+              {kind}: {ev.label}
+            </span>
+            {count ? <span className="shrink-0 font-normal normal-case">({count})</span> : null}
+          </span>
+        );
+        return (
+          <div key={`${ev.source}-${i}`} className="min-w-0 space-y-0.5">
+            {chip}
+            {ev.quote ? (
+              <p className="text-[11px] italic text-gray-500 dark:text-gray-400 leading-snug pl-1">
+                “{ev.quote}”
+                {isDm && ev.conversation_id ? (
+                  <>
+                    {' '}
+                    <Link
+                      href={inboxThreadHref(ev.conversation_id)}
+                      className="not-italic font-medium text-sky-700 dark:text-sky-300 hover:underline"
+                      title="Open this conversation in the inbox"
+                    >
+                      Open thread
+                    </Link>
+                  </>
+                ) : null}
+              </p>
+            ) : null}
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
@@ -124,6 +174,7 @@ export default function IdeasTab({
   }).filter(Boolean) as ContentStudioStage[];
 
   const bundleLoading = loading && !contentBundle;
+  const usesDms = stagesOrdered.some((s) => s.concepts.some((c) => c.evidence?.some((e) => e.source === 'dm')));
   const bundleStale = Boolean(contentBundle && contentBundle.version < 7);
 
   return (
@@ -134,12 +185,18 @@ export default function IdeasTab({
             <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-200">Sales data source</h3>
             <span
               className={`text-[10px] font-medium uppercase tracking-wide px-2 py-0.5 rounded-full ${
-                salesPlaybookSource === 'fathom'
+                salesPlaybookSource === 'fathom' || usesDms
                   ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-200'
                   : 'bg-gray-500/15 text-gray-600 dark:text-gray-400'
               }`}
             >
-              {salesPlaybookSource === 'fathom' ? 'Fathom + call insights' : 'Expert baseline'}
+              {usesDms
+                ? salesPlaybookSource === 'fathom'
+                  ? 'Calls + DMs'
+                  : 'Instagram DMs'
+                : salesPlaybookSource === 'fathom'
+                  ? 'Fathom + call insights'
+                  : 'Expert baseline'}
             </span>
           </div>
           <button
@@ -244,9 +301,6 @@ export default function IdeasTab({
                             <div className="min-w-0 flex-1 space-y-2">
                               <div className="flex flex-wrap items-center gap-1.5">
                                 <FormatBadge format={concept.format} />
-                                {concept.priority_reference ? (
-                                  <PriorityReferenceBadge reference={concept.priority_reference} />
-                                ) : null}
                               </div>
                               <p
                                 className={`text-sm font-semibold leading-snug text-gray-900 dark:text-gray-100 ${
@@ -280,6 +334,7 @@ export default function IdeasTab({
                                   {concept.why_for_icp}
                                 </div>
                               ) : null}
+                              {concept.evidence?.length ? <EvidenceChips evidence={concept.evidence} /> : null}
                               {concept.funnel_path_to_sale ? (
                                 <div className="text-xs text-emerald-700 dark:text-emerald-300 leading-relaxed">
                                   <span className="font-semibold">Path to sale: </span>

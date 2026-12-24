@@ -11,7 +11,10 @@ import { peekPendingSopLink } from '@/lib/sopLink';
 import PortalToolsSection from '@/components/portal/PortalToolsSection';
 import ClientRoadmapView from '@/components/portal/roadmap/ClientRoadmapView';
 
-export type PortalSection = 'roadmap' | 'learning' | 'book_call';
+import type { PortalSection } from '@/lib/navSubs';
+
+export { parsePortalSection, type PortalSection } from '@/lib/navSubs';
+
 export type LearningTab = 'shared' | 'sops' | 'resources';
 
 const SECTIONS: Array<{ id: PortalSection; label: string }> = [
@@ -26,11 +29,6 @@ const LEARNING_TABS: Array<{ id: LearningTab; label: string }> = [
   { id: 'resources', label: 'Resources' },
 ];
 
-/** Parse the `?sub=` query value; anything unknown falls back to the roadmap. */
-export function parsePortalSection(raw: unknown): PortalSection {
-  const v = Array.isArray(raw) ? raw[0] : raw;
-  return v === 'learning' || v === 'book_call' || v === 'roadmap' ? v : 'roadmap';
-}
 
 export interface OrgPortalPanelProps {
   organizationName: string | null;

@@ -442,7 +442,7 @@ export default function SnapshotPlanner({
           {targetCostPerCall != null ? (
             <p className="mt-2 text-xs text-gray-600 dark:text-gray-400">
               Target cost per booked call: <strong>{usd0(targetCostPerCall)}</strong>. Ads that spend 3x this with no result get a
-              Kill alert in Marketing Intel → Ads.
+              Kill alert in Marketing → Ads.
             </p>
           ) : null}
         </Card>

@@ -7,7 +7,7 @@ import {
   Invitation,
   type ConsultingTier,
 } from '@/types/admin';
-import ShinyButton from './ui/ShinyButton';
+import Button from './ui/primitives/Button';
 import { useLoading } from '@/contexts/LoadingContext';
 import {
   ResponsiveContainer,
@@ -39,9 +39,11 @@ import type { DateWindowParams } from '@/lib/api';
 
 /** Human-readable tab name for org tab permissions (internal keys stay snake_case). */
 function tabPermissionDisplayName(tab: string): string {
-  if (tab === 'content_studio') return 'Marketing Intel';
+  if (tab === 'content_studio') return 'Marketing';
   if (tab === 'kpi_command_center') return 'Team KPIs';
-  if (tab === 'call_library') return 'Sales Data';
+  if (tab === 'call_library') return 'Sales';
+  if (tab === 'terminal') return 'Home';
+  if (tab === 'sweep_setter') return 'Conversations';
   return tab.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
@@ -499,9 +501,9 @@ export default function AdminPanel() {
         <div className="space-y-4 min-w-0 w-full max-w-full">
           <div className="flex flex-wrap justify-between items-center gap-3">
             <h2 className="text-xl font-semibold text-gray-900 dark:text-gray-100">Organizations</h2>
-            <ShinyButton onClick={() => setShowInviteOrg(true)}>
-              Invite Organization
-            </ShinyButton>
+            <Button variant="primary" onClick={() => setShowInviteOrg(true)}>
+              Invite organization
+            </Button>
           </div>
 
           {showInviteOrg && (

@@ -11,24 +11,31 @@ import {
 import { DateRangeProvider } from '@/contexts/DateRangeContext';
 import { useLoading } from '@/contexts/LoadingContext';
 import { formatApiError } from '@/lib/apiError';
+import { parseMarketingSub, type MarketingSub } from '@/lib/navSubs';
 import AdsTab from '@/components/marketing/AdsTab';
 import ContentEngineTab from '@/components/marketing/ContentEngineTab';
 import PerformanceTab from '@/components/marketing/PerformanceTab';
+import StoriesTab from '@/components/marketing/StoriesTab';
 
-type SubTab = 'organic' | 'ads' | 'content_engine';
+type SubTab = MarketingSub;
 
-// Sub-views are chosen from the sidebar (Navbar's Marketing Intel group); these labels title the page.
+// Sub-views are chosen from the sidebar (Navbar's Marketing group); these labels title the page.
 const SUB_TABS: { id: SubTab; label: string }[] = [
   { id: 'organic', label: 'Organic' },
   { id: 'ads', label: 'Ads' },
   { id: 'content_engine', label: 'Content Engine' },
 ];
 
-function parseSub(raw: string | string[] | undefined): SubTab {
+type OrganicView = 'posts' | 'stories';
+
+const ORGANIC_VIEWS: { id: OrganicView; label: string }[] = [
+  { id: 'posts', label: 'Posts' },
+  { id: 'stories', label: 'Stories' },
+];
+
+function parseOrganicView(raw: string | string[] | undefined): OrganicView {
   const value = Array.isArray(raw) ? raw[0] : raw;
-  if (value === 'ads') return 'ads';
-  if (value === 'content_engine') return 'content_engine';
-  return 'organic';
+  return value === 'stories' ? 'stories' : 'posts';
 }
 
 /**
@@ -40,7 +47,13 @@ let lastBootstrap: ContentStudioBootstrap | null = null;
 
 export default function ContentStudioPanel() {
   const router = useRouter();
-  const sub = parseSub(router.query.sub);
+  const sub = parseMarketingSub(router.query.sub);
+  const organicView = parseOrganicView(router.query.show);
+  const setOrganicView = (view: OrganicView) => {
+    const query = { ...router.query, show: view };
+    if (view === 'posts') delete (query as Record<string, unknown>).show;
+    void router.replace({ pathname: router.pathname, query }, undefined, { shallow: true });
+  };
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const { setLoading: setGlobalLoading } = useLoading();
@@ -162,7 +175,7 @@ export default function ContentStudioPanel() {
     if (sub === 'content_engine') {
       return (
         <>
-          Your top-converting content, every post-sale onboarding survey response, and video concepts grounded in
+          Your top-converting content and video concepts grounded in
           that performance and your{' '}
           <Link href="/?tab=intelligence" className="text-violet-600 dark:text-violet-400 underline">
             Intelligence
@@ -171,17 +184,44 @@ export default function ContentStudioPanel() {
         </>
       );
     }
+    if (organicView === 'stories') {
+      return 'Story sequences: how many viewers tap through each frame (CTR) and how many reply (opt-ins).';
+    }
     return 'Instagram period metrics, top posts, and underperformers.';
-  }, [sub]);
+  }, [sub, organicView]);
 
   return (
     <div className="max-w-6xl mx-auto w-full px-1 pb-12 space-y-6">
       <div>
-        <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Marketing Intel</p>
+        <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Marketing</p>
         <h2 className="text-2xl font-bold text-gray-900 dark:text-gray-100">
           {SUB_TABS.find((t) => t.id === sub)?.label}
         </h2>
         <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">{headerBlurb}</p>
+        {sub === 'organic' && (
+          <div
+            role="tablist"
+            aria-label="Organic view"
+            className="mt-3 inline-flex rounded-lg border border-gray-300/60 dark:border-white/10 p-0.5 bg-white/40 dark:bg-white/5"
+          >
+            {ORGANIC_VIEWS.map((v) => (
+              <button
+                key={v.id}
+                type="button"
+                role="tab"
+                aria-selected={organicView === v.id}
+                onClick={() => setOrganicView(v.id)}
+                className={`px-3 py-1 text-sm font-semibold rounded-md transition-colors ${
+                  organicView === v.id
+                    ? 'bg-white dark:bg-white/15 text-gray-900 dark:text-gray-100 shadow-sm'
+                    : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100'
+                }`}
+              >
+                {v.label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {sub === 'ads' ? (
@@ -202,8 +242,13 @@ export default function ContentStudioPanel() {
           onReanalyze={() => void handleReanalyze()}
           onToggleCompleted={toggleCompleted}
         />
+      ) : organicView === 'stories' ? (
+        // Its own range: rolling "Last N days" end yesterday, and stories are mostly about today.
+        <DateRangeProvider key="stories" storageKey="marketing-intel-stories" defaultPreset="this_month" defaultCompare="previous_period">
+          <StoriesTab />
+        </DateRangeProvider>
       ) : (
-        <DateRangeProvider storageKey="marketing-intel-organic" defaultPreset="last_90" defaultCompare="previous_period">
+        <DateRangeProvider key="posts" storageKey="marketing-intel-organic" defaultPreset="last_90" defaultCompare="previous_period">
           <PerformanceTab />
         </DateRangeProvider>
       )}

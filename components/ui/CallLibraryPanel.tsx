@@ -8,16 +8,6 @@ import { formatApiError } from '@/lib/apiError';
 import { useLoading } from '@/contexts/LoadingContext';
 import { APP_CALL_LIBRARY_SIDEBAR_WIDTH } from '@/components/ui/layoutConstants';
 
-// Local keyframes for shimmer (Tailwind arbitrary animations need a defined keyframe name)
-// Kept here to avoid touching global CSS.
-const shimmerStyle = `
-@keyframes shimmer {
-  0% { transform: translateX(-100%); opacity: .0; }
-  20% { opacity: .8; }
-  100% { transform: translateX(100%); opacity: .0; }
-}
-`;
-
 function isDirectVideoUrl(url: string): boolean {
   const u = url.toLowerCase();
   // Basic heuristic: only render <video> when we likely have a direct media file URL.
@@ -397,11 +387,10 @@ export default function CallLibraryPanel() {
 
   return (
     <div className="w-full px-1 pb-12">
-      <style>{shimmerStyle}</style>
       <div className="max-w-6xl mx-auto w-full">
         <div className="flex items-start justify-between gap-4 mb-6">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Sales Data</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Sales</p>
             <h2 className="text-2xl font-bold text-gray-900 dark:text-gray-100">Call Library</h2>
             <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
               AI coaching reports from synced Fathom calls—context, strengths, weaknesses, and scores. Sync meetings
@@ -491,8 +480,7 @@ export default function CallLibraryPanel() {
                 {/* Graceful loading overlay that preserves clickability */}
                 {refreshing ? (
                   <div className="pointer-events-none absolute inset-0 z-[2]">
-                    <div className="absolute inset-0 bg-gradient-to-b from-violet-500/10 via-transparent to-transparent" />
-                    <div className="absolute top-0 left-0 right-0 h-12 bg-gradient-to-r from-transparent via-white/25 to-transparent dark:via-white/10 animate-[shimmer_1.2s_linear_infinite]" />
+                    <div className="absolute top-0 left-0 right-0 h-0.5 bg-blue-500/70 animate-pulse" />
                   </div>
                 ) : null}
                 <ul className="flex-1 min-h-0 overflow-auto overscroll-contain relative z-[1]">
