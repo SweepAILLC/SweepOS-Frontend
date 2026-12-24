@@ -99,7 +99,7 @@ function EditableValue({
           placeholder={overridden ? 'empty = computed' : ''}
           className="w-24 rounded border border-sky-400 bg-white dark:bg-gray-900 px-1.5 py-0.5 text-right tabular-nums text-sm"
         />
-        {error ? <span className="text-[10px] text-red-500">{error}</span> : null}
+        {error ? <span className="text-xs text-red-500">{error}</span> : null}
       </span>
     );
   }
@@ -282,14 +282,14 @@ export default function FunnelScorecardGrid({
     <div className={loading ? 'opacity-60 transition-opacity' : ''}>
       {onEditCell ? (
         <p className="mb-2 text-xs text-gray-600 dark:text-gray-300">
-          Click an underlined number to correct that week; rates recompute from it. Grey rows are calculated from the
-          counts and can&apos;t be edited.
+          Click an underlined number to correct that week; rates recompute from it. Numbers without an underline are
+          calculated from the counts and can&apos;t be edited.
         </p>
       ) : null}
       <div className="overflow-x-auto rounded-lg border border-black/5 dark:border-white/10">
         <table className="w-full text-sm border-separate border-spacing-0">
           <thead>
-            <tr className="text-[11px] uppercase tracking-wide text-gray-500 dark:text-gray-400">
+            <tr className="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">
               <th scope="col" className={`${stickyCell} text-left font-medium py-1.5 pr-3 pl-1 whitespace-nowrap`}>
                 Metric
               </th>
@@ -319,9 +319,9 @@ export default function FunnelScorecardGrid({
                 >
                   {weekHeader(w.week_start)}
                   {w.not_started ? (
-                    <div className="text-[10px] font-normal normal-case tracking-normal">upcoming</div>
+                    <div className="text-xs font-normal normal-case tracking-normal">upcoming</div>
                   ) : w.in_progress ? (
-                    <div className="text-[10px] font-normal normal-case tracking-normal">in progress</div>
+                    <div className="text-xs font-normal normal-case tracking-normal">in progress</div>
                   ) : null}
                 </th>
               ))}
