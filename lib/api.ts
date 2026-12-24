@@ -1076,11 +1076,6 @@ export interface SalesDashboardWeakness {
 
 export type SalesDashboardStage = 'discovery' | 'pitch' | 'objections';
 
-/**
- * Payment-based close rate for the range: clients whose first payment (or a closed
- * form / sale-closed call) falls in the range, over sales calls taken, capped at 100%.
- * Same formula as Home and Admin Health.
- */
 /** One AI-filled closer form whose call didn't close, with where it stalled. */
 export interface SalesCloserFormStall {
   form_id: string;
@@ -1106,6 +1101,11 @@ export interface SalesCloserForms {
   recent_stalls: SalesCloserFormStall[];
 }
 
+/**
+ * Payment-based close rate for the range: clients whose first payment (or a closed
+ * form / sale-closed call) falls in the range, over sales calls taken, capped at 100%.
+ * Same formula as Home and Admin Health.
+ */
 export interface SalesPaymentClose {
   closed: number;
   calls_taken: number;

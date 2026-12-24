@@ -28,8 +28,17 @@ function fmtDate(iso: string | null) {
 }
 
 
-function DealsStall({ forms }: { forms: SalesCloserForms }) {
+function DealsStall({ forms, unlinkedCloser }: { forms: SalesCloserForms; unlinkedCloser: boolean }) {
   const open = forms.outcomes.filter((o) => o.outcome !== 'closed' && o.count > 0);
+  const openCount = open.reduce((n, o) => n + o.count, 0);
+  const stalls = forms.recent_stalls.filter((s) => s.stall_point);
+  const empty = unlinkedCloser
+    ? 'No calendar calls linked to this closer, so their forms can’t be told apart.'
+    : forms.total === 0
+      ? 'No closer forms yet. They fill in as sales calls are analyzed.'
+      : openCount > 0
+        ? `${openCount} didn’t close, but no stall point was recorded on those calls.`
+        : 'No stalled deals in this range.';
   return (
     <section className={card}>
       <SectionTitle
@@ -40,11 +49,16 @@ function DealsStall({ forms }: { forms: SalesCloserForms }) {
         {forms.total} form{forms.total === 1 ? '' : 's'} · {forms.ai_filled} filled by AI · {forms.confirmed} confirmed by a closer
         {open.length > 0 ? ` · ${open.map((o) => `${o.count} ${o.label.toLowerCase()}`).join(' · ')}` : ''}
       </p>
-      {forms.recent_stalls.length === 0 ? (
-        <p className="text-sm text-gray-500">No stalled deals in this range.</p>
+      {forms.stall_stages.length > 0 ? (
+        <p className="text-xs text-gray-500 dark:text-gray-400 mb-3">
+          Weakest stage on unclosed calls: {forms.stall_stages.map((s) => `${s.label} ${s.count}`).join(' · ')}
+        </p>
+      ) : null}
+      {stalls.length === 0 ? (
+        <p className="text-sm text-gray-500">{empty}</p>
       ) : (
         <ul className="divide-y divide-gray-100 dark:divide-gray-800">
-          {forms.recent_stalls.map((s) => (
+          {stalls.map((s) => (
             <li key={s.form_id} className="py-2.5">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
                 <span className="font-medium text-gray-800 dark:text-gray-200">{s.client_name ?? 'Lead'}</span>
@@ -393,7 +407,9 @@ function CallsDashboard() {
             </section>
           </div>
 
-          {data.closer_forms ? <DealsStall forms={data.closer_forms} /> : null}
+          {data.closer_forms ? (
+            <DealsStall forms={data.closer_forms} unlinkedCloser={Boolean(data.salesperson) && !data.payment_close} />
+          ) : null}
 
           <CommonClientQuestions source="calls" />
 
