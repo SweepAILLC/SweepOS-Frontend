@@ -294,6 +294,8 @@ export default function FunnelDashboard({
   const [linkedCampaigns, setLinkedCampaigns] = useState<{ id: string; name: string | null }[]>([]);
   const [selectedCampaignId, setSelectedCampaignId] = useState<string | null>(null);
   const hasLinkedCampaigns = linkedCampaigns.length > 0;
+  // Which funnel's mappings have come back: until then, reserve the drawer's gutter.
+  const [campaignsFor, setCampaignsFor] = useState<string | null>(null);
   useEffect(() => {
     setSelectedCampaignId(null);
     if (!funnelId) {
@@ -307,9 +309,12 @@ export default function FunnelDashboard({
         if (cancelled) return;
         const fm = data.funnels.find((f) => f.funnel_id === funnelId);
         setLinkedCampaigns((fm?.linked_campaigns || []).map((c) => ({ id: c.id, name: c.name })));
+        setCampaignsFor(funnelId);
       })
       .catch(() => {
-        if (!cancelled) setLinkedCampaigns([]);
+        if (cancelled) return;
+        setLinkedCampaigns([]);
+        setCampaignsFor(funnelId);
       });
     return () => {
       cancelled = true;
@@ -387,6 +392,9 @@ export default function FunnelDashboard({
   // Each pane mounts the first time it is shown and then stays mounted (hidden) for this
   // funnel/channel, so switching back costs no refetch and keeps unsaved snapshot edits.
   const paneKey = `${funnelId ?? ''}|${channel}`;
+  // The Compare-to picker stays mounted beside a hidden Snapshots pane, so a save or delete
+  // there has to tell it to reload its list and select the right row.
+  const [pickerRefresh, setPickerRefresh] = useState<{ n: number; preferId?: string }>({ n: 0 });
   const [seenPanes, setSeenPanes] = useState<{ key: string; panes: string[] }>({ key: '', panes: [] });
   useEffect(() => {
     setSeenPanes((prev) => {
@@ -496,7 +504,7 @@ export default function FunnelDashboard({
   return (
     <div
       className={`px-4 sm:px-6 lg:px-8 py-6 space-y-4 min-w-0 ${
-        funnelId ? 'lg:pr-[3.75rem]' : ''
+        funnelId && (campaignsFor !== funnelId || hasLinkedCampaigns) ? 'lg:pr-[3.75rem]' : ''
       }`}
     >
       {/* Header: the only controls on the page */}
@@ -590,12 +598,15 @@ export default function FunnelDashboard({
           onSaved={(row) => {
             rememberActiveSnapshot('organic_dm', null, row.id);
             setOrganicSnapshot(row);
+            setPickerRefresh((p) => ({ n: p.n + 1, preferId: row.id }));
           }}
           onDeleted={(id) => {
-            if (organicSnapshot?.id === id) {
+            const wasActive = organicSnapshot?.id === id;
+            if (wasActive) {
               rememberActiveSnapshot('organic_dm', null, '');
               setOrganicSnapshot(null);
             }
+            setPickerRefresh((p) => ({ n: p.n + 1, preferId: wasActive ? '' : organicSnapshot?.id }));
           }}
         />
             </div>
@@ -614,6 +625,8 @@ export default function FunnelDashboard({
               funnelId={null}
               noneLabel="No model"
               onChange={setOrganicSnapshot}
+              refreshKey={pickerRefresh.n}
+              preferId={pickerRefresh.preferId}
             />
           </div>
           <KpiCommandCenterPanel variant="organic" organicModel={organicSnapshot} />
@@ -632,12 +645,15 @@ export default function FunnelDashboard({
           onSaved={(row) => {
             rememberActiveSnapshot('paid_vsl', funnelId, row.id);
             setPaidSnapshot(row);
+            setPickerRefresh((p) => ({ n: p.n + 1, preferId: row.id }));
           }}
           onDeleted={(id) => {
-            if (paidSnapshot?.id === id) {
+            const wasActive = paidSnapshot?.id === id;
+            if (wasActive) {
               rememberActiveSnapshot('paid_vsl', funnelId, '');
               setPaidSnapshot(null);
             }
+            setPickerRefresh((p) => ({ n: p.n + 1, preferId: wasActive ? '' : paidSnapshot?.id }));
           }}
         />
             </div>
@@ -784,6 +800,8 @@ export default function FunnelDashboard({
                 funnelId={funnelId}
                 noneLabel="Averages"
                 onChange={setPaidSnapshot}
+                refreshKey={pickerRefresh.n}
+                preferId={pickerRefresh.preferId}
               />
             ) : null}
           </div>

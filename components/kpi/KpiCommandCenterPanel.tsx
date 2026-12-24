@@ -276,13 +276,20 @@ export default function KpiCommandCenterPanel({
 
   // Monthly rollups and benchmarks don't depend on the date range: load them on open and on
   // Refresh, not on every range change.
+  const rangeIndependentGen = React.useRef(0);
+  const [rangeIndependentError, setRangeIndependentError] = useState<string | null>(null);
   const loadRangeIndependent = useCallback(async () => {
+    const gen = ++rangeIndependentGen.current;
     try {
       const [rolls, bench] = await Promise.all([apiClient.getKpiRollups(18), apiClient.getKpiBenchmarks()]);
+      if (gen !== rangeIndependentGen.current) return;
       setRollups(rolls);
       setBenchmarks(bench);
+      setRangeIndependentError(null);
     } catch (err: unknown) {
-      setError(formatApiError(err, 'Failed to load KPI data'));
+      if (gen !== rangeIndependentGen.current) return;
+      // Its own slot, so a later range load's setError(null) doesn't hide this failure.
+      setRangeIndependentError(formatApiError(err, 'Failed to load monthly totals and benchmarks'));
     }
   }, []);
 
@@ -536,9 +543,9 @@ export default function KpiCommandCenterPanel({
         </button>
       </div>
 
-      {error && (
+      {(error || rangeIndependentError) && (
         <div className="rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-200 flex flex-wrap items-center justify-between gap-2">
-          <span>{error}</span>
+          <span>{error || rangeIndependentError}</span>
           <button
             type="button"
             onClick={() => forceReload()}
@@ -701,6 +708,7 @@ export default function KpiCommandCenterPanel({
           });
           void loadCore();
           void loadFlags();
+          void loadRangeIndependent();
         }}
       />
     </div>

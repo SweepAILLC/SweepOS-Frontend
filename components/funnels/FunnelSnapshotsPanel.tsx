@@ -349,6 +349,20 @@ export default function FunnelSnapshotsPanel({ mode, funnelId, initialScenarioId
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, funnelId]);
 
+  // The panel stays mounted while the scorecard is showing, so a snapshot picked there
+  // in Compare to has to be applied here too (before, the panel remounted and read it).
+  const lastInitialId = useRef(initialScenarioId);
+  useEffect(() => {
+    if (loading || lastInitialId.current === initialScenarioId) return;
+    lastInitialId.current = initialScenarioId;
+    if ((initialScenarioId || '') === scenarioId) return;
+    const row = initialScenarioId ? scenarios.find((r) => r.id === initialScenarioId) : undefined;
+    if (row) applyScenario(row, econ, readiness);
+    else startNew();
+    // Reacts to the picked id only; the rest is read as of that moment.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialScenarioId, loading]);
+
   const paidOut = useMemo(() => calculatePaidVsl(inputs.paid), [inputs.paid]);
   const organicOut = useMemo(() => calculateOrganicDm(inputs.organic), [inputs.organic]);
 
