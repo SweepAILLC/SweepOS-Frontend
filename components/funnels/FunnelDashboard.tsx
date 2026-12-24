@@ -589,7 +589,8 @@ export default function FunnelDashboard({
               ⚙ Settings
             </button>
           ) : null}
-          <PageDateRange allowAllTime={false} />
+          {/* Snapshots model a trailing 30 days, not this range, so the picker would do nothing there. */}
+          {activeView === 'snapshots' ? null : <PageDateRange allowAllTime={false} />}
         </div>
       </div>
 
