@@ -5,6 +5,7 @@ import { useRouter } from 'next/router';
 import { useCallback, useEffect, useState } from 'react';
 import {
   apiClient,
+  type SalesCloserForms,
   type SalesDashboardObjection,
   type SalesDashboardResponse,
   type SalesDashboardWeakness,
@@ -26,6 +27,42 @@ function fmtDate(iso: string | null) {
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
+
+function DealsStall({ forms }: { forms: SalesCloserForms }) {
+  const open = forms.outcomes.filter((o) => o.outcome !== 'closed' && o.count > 0);
+  return (
+    <section className={card}>
+      <SectionTitle
+        title="Where deals stall"
+        hint="The AI fills a closer form for every analyzed sales call: outcome, objection and the real reason it didn't close. A closer's Close Survey confirms it."
+      />
+      <p className="text-xs text-gray-500 dark:text-gray-400 mb-3">
+        {forms.total} form{forms.total === 1 ? '' : 's'} · {forms.ai_filled} filled by AI · {forms.confirmed} confirmed by a closer
+        {open.length > 0 ? ` · ${open.map((o) => `${o.count} ${o.label.toLowerCase()}`).join(' · ')}` : ''}
+      </p>
+      {forms.recent_stalls.length === 0 ? (
+        <p className="text-sm text-gray-500">No stalled deals in this range.</p>
+      ) : (
+        <ul className="divide-y divide-gray-100 dark:divide-gray-800">
+          {forms.recent_stalls.map((s) => (
+            <li key={s.form_id} className="py-2.5">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
+                <span className="font-medium text-gray-800 dark:text-gray-200">{s.client_name ?? 'Lead'}</span>
+                {s.call_at ? <span>{fmtDate(s.call_at)}</span> : null}
+                <span className="rounded-full bg-gray-100 dark:bg-gray-800 px-2 py-0.5">{s.outcome_label}</span>
+                {s.objection ? <span className="rounded-full bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 px-2 py-0.5">{s.objection}</span> : null}
+                {s.stall_stage ? <span>Weakest: {s.stall_stage}</span> : null}
+                {s.confirmed ? <span className="text-emerald-600 dark:text-emerald-400">Confirmed</span> : null}
+              </div>
+              <p className="mt-1 text-sm text-gray-800 dark:text-gray-200">{s.stall_point}</p>
+              {s.next_move ? <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">Next: {s.next_move}</p> : null}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
 
 function Stat({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: 'bad' }) {
   return (
@@ -355,6 +392,8 @@ function CallsDashboard() {
               ) : null}
             </section>
           </div>
+
+          {data.closer_forms ? <DealsStall forms={data.closer_forms} /> : null}
 
           <CommonClientQuestions source="calls" />
 
