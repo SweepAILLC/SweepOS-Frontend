@@ -617,7 +617,7 @@ export default function Dashboard() {
     tourStartedRef.current = true;
     const timer = setTimeout(() => {
       startOnboardingTour(
-        { isOwner, userRole, consultingTier, isSystemOwner },
+        { isOwner: isOwner && isMainOrg && !isSystemOwner, userRole, consultingTier, isSystemOwner },
         {
           onDone: () => {
             void apiClient.completeOnboardingForm('product_tour').catch(() => {});
@@ -628,7 +628,7 @@ export default function Dashboard() {
     }, 400);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loading, currentUserId, onboardingCallBooked, onboardingTourComplete, intelSetupPending, intelSetupDeferred, isOwner, userRole, consultingTier, isSystemOwner]);
+  }, [loading, currentUserId, onboardingCallBooked, onboardingTourComplete, intelSetupPending, intelSetupDeferred, isOwner, isMainOrg, userRole, consultingTier, isSystemOwner]);
 
   // Integrations live under Settings → Integrations.
   useEffect(() => {
@@ -672,6 +672,16 @@ export default function Dashboard() {
     };
   }, [loading, activeTab, isSystemOwner]);
 
+  // A saved/linked ?tab=owner for someone who can't see the Owner tab (see
+  // showOwnerPanel below) would otherwise render an empty page.
+  useEffect(() => {
+    // Wait for the user itself (not just the loading flag, which a safety timer can
+    // clear early) so a slow /auth/me does not bounce a main-org owner off the tab.
+    // System owners are sent to their Owner Panel (org_portal) by the effect above.
+    if (!currentUserId || activeTab !== 'owner' || isSystemOwner) return;
+    if (!(isOwner && isMainOrg)) setActiveTab('terminal');
+  }, [currentUserId, activeTab, isOwner, isMainOrg, isSystemOwner]);
+
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-gray-900">
@@ -679,6 +689,11 @@ export default function Dashboard() {
       </div>
     );
   }
+
+  // The Owner tab renders the platform admin panel, whose API (require_admin) only
+  // answers for the main org. Owners of any other org would get an error card, so the
+  // tab exists only for main-org owners. System owners use the Owner Panel instead.
+  const showOwnerPanel = isOwner && isMainOrg && !isSystemOwner;
 
   // Check if current tab is accessible
   const hasTabAccess = (tab: string): boolean =>
@@ -699,7 +714,7 @@ export default function Dashboard() {
       <Navbar 
         activeTab={activeTab} 
         onTabChange={handleTabChange}
-        isOwner={isOwner && !isSystemOwner}
+        isOwner={showOwnerPanel}
         tabPermissions={tabPermissions}
         userRole={userRole || 'member'}
         organizationName={organizationName}
@@ -835,7 +850,7 @@ export default function Dashboard() {
           )
         )}
 
-        {activeTab === 'owner' && isOwner && !isSystemOwner && (
+        {activeTab === 'owner' && showOwnerPanel && (
           <AdminPanel />
         )}
 
@@ -871,6 +886,7 @@ export default function Dashboard() {
               <h2 className="text-2xl font-bold text-gray-900 dark:text-gray-100 mb-6">Settings</h2>
               <SettingsPanel
                 isOwner={isOwner}
+                showOwnerTab={showOwnerPanel}
                 userRole={userRole}
                 consultingTier={consultingTier}
                 isSystemOwner={isSystemOwner}

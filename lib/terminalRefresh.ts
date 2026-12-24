@@ -12,12 +12,28 @@ import {
   getSeenStripeDataMs,
   invalidateStripeAndTerminalAfterWebhook,
   invalidateTerminalAfterCalendarWebhook,
+  setSeenCalendarDataMs,
+  setSeenStripeDataMs,
   STRIPE_DATA_UPDATED_EVENT,
   TERMINAL_CHART_REFRESH_EVENT,
   TERMINAL_DATA_REFRESHED_EVENT,
 } from '@/lib/cache';
 
 const TERMINAL_SYNC_ON_LOAD_KEY = 'terminalSyncOnLoad';
+
+/** Allowance for the server clock running ahead of or behind this browser's. */
+const CLOCK_SKEW_MS = 60_000;
+
+/** When this page loaded; data cached in memory was all fetched after it. */
+function pageLoadedAtMs(): number {
+  if (typeof performance !== 'undefined' && performance.timeOrigin) return performance.timeOrigin;
+  return 0;
+}
+
+/** True when the server says data changed after (or close to) this page load. */
+function changedSincePageLoad(lastUpdatedMs: number): boolean {
+  return lastUpdatedMs > pageLoadedAtMs() - CLOCK_SKEW_MS;
+}
 /** Avoid stacking full syncs when webhook polling fires repeatedly. */
 const MIN_AUTO_REFRESH_GAP_MS = 15_000;
 
@@ -93,7 +109,17 @@ function notifyStripeDataChanged(seenMs: number): void {
 export async function checkStripeWebhookAndRefresh(): Promise<boolean> {
   try {
     const { last_updated_ms } = await apiClient.getStripeLastUpdated();
-    if (last_updated_ms == null || getSeenStripeDataMs() >= last_updated_ms) return false;
+    if (last_updated_ms == null) return false;
+    const seen = getSeenStripeDataMs();
+    // No marker yet (first check this browser session): if the data last changed before
+    // this page loaded, everything cached here (an in-memory cache, emptied on reload)
+    // is newer than that change, so record the marker instead of refetching every
+    // widget. A change after page load still invalidates below.
+    if (seen === 0 && !changedSincePageLoad(last_updated_ms)) {
+      setSeenStripeDataMs(last_updated_ms);
+      return false;
+    }
+    if (seen >= last_updated_ms) return false;
     notifyStripeDataChanged(last_updated_ms);
     return true;
   } catch {
@@ -105,7 +131,14 @@ export async function checkStripeWebhookAndRefresh(): Promise<boolean> {
 export async function checkCalendarWebhookAndRefresh(): Promise<boolean> {
   try {
     const { last_updated_ms } = await apiClient.getCalendarLastUpdated();
-    if (last_updated_ms == null || getSeenCalendarDataMs() >= last_updated_ms) return false;
+    if (last_updated_ms == null) return false;
+    const seen = getSeenCalendarDataMs();
+    // First check this browser session: seed the marker (see the Stripe check above).
+    if (seen === 0 && !changedSincePageLoad(last_updated_ms)) {
+      setSeenCalendarDataMs(last_updated_ms);
+      return false;
+    }
+    if (seen >= last_updated_ms) return false;
     invalidateTerminalAfterCalendarWebhook(last_updated_ms);
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent(CALENDAR_BOOKINGS_UPDATED_EVENT));

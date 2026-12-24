@@ -19,6 +19,9 @@ import StoriesTab from '@/components/marketing/StoriesTab';
 
 type SubTab = MarketingSub;
 
+/** Longest Content Engine waits for an ideas bundle it did not ask to regenerate. */
+const BUNDLE_WAIT_MAX_MS = 2 * 60 * 1000;
+
 // Sub-views are chosen from the sidebar (Navbar's Marketing group); these labels title the page.
 const SUB_TABS: { id: SubTab; label: string }[] = [
   { id: 'organic', label: 'Organic' },
@@ -66,6 +69,10 @@ export default function ContentStudioPanel() {
   const [conceptRegenPending, setConceptRegenPending] = useState(false);
   const [reanalyzeMessage, setReanalyzeMessage] = useState<string | null>(null);
   const bundlePollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  /** When the current waiting-for-a-bundle poll began (null = not polling). */
+  const bundlePollStartRef = useRef<number | null>(null);
+  /** The 2-minute wait ran out; no more polling until the user leaves or regenerates. */
+  const bundleWaitExpiredRef = useRef(false);
 
   const applyBootstrap = useCallback((data: ContentStudioBootstrap) => {
     setSalesPlaybookSource(data.sales_playbook?.source === 'fathom' ? 'fathom' : 'default');
@@ -96,7 +103,13 @@ export default function ContentStudioPanel() {
     }
   }, [setGlobalLoading]);
 
+  // Only Content Engine shows the bootstrap (ideas bundle + sales playbook). Ads and
+  // Organic used to load it too, and keep polling it, for nothing — it is the heaviest
+  // read in this panel.
+  const showsBootstrap = sub === 'content_engine';
+
   useEffect(() => {
+    if (!showsBootstrap) return;
     if (lastBootstrap) {
       // Render the last result now; refresh in the background without the global loader.
       applyBootstrap(lastBootstrap);
@@ -105,21 +118,48 @@ export default function ContentStudioPanel() {
       setGlobalLoading(true);
     }
     void loadBootstrap();
-  }, [applyBootstrap, loadBootstrap, setGlobalLoading]);
+  }, [showsBootstrap, applyBootstrap, loadBootstrap, setGlobalLoading]);
 
-  // Poll while bundle regenerating or stale version
+  // Poll while bundle regenerating or stale version — only on Content Engine, and only
+  // while the browser tab is visible. Depends on the bundle's version, not the object:
+  // every fetch parses a new object, which would otherwise restart the poll each time.
+  const bundleVersion = contentBundle ? contentBundle.version : null;
   useEffect(() => {
+    // Leaving Content Engine or starting a regenerate opens a fresh 2-minute wait.
+    if (!showsBootstrap || conceptRegenPending) {
+      bundleWaitExpiredRef.current = false;
+      bundlePollStartRef.current = null;
+    }
     const needsPoll =
-      conceptRegenPending || (contentBundle != null && contentBundle.version < 7) || !contentBundle;
+      showsBootstrap &&
+      !bundleWaitExpiredRef.current &&
+      (conceptRegenPending || bundleVersion == null || bundleVersion < 7);
     if (!needsPoll) {
       if (bundlePollRef.current) {
         clearInterval(bundlePollRef.current);
         bundlePollRef.current = null;
       }
+      bundlePollStartRef.current = null;
       return;
     }
     if (bundlePollRef.current) return;
+    if (bundlePollStartRef.current == null) bundlePollStartRef.current = Date.now();
     bundlePollRef.current = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      // An org with no calls may never get a bundle. Without a regenerate the user
+      // started, stop waiting after 2 minutes; reopening Content Engine checks again.
+      if (
+        !conceptRegenPending &&
+        bundlePollStartRef.current != null &&
+        Date.now() - bundlePollStartRef.current > BUNDLE_WAIT_MAX_MS
+      ) {
+        bundleWaitExpiredRef.current = true;
+        if (bundlePollRef.current) clearInterval(bundlePollRef.current);
+        bundlePollRef.current = null;
+        // One last look, so a bundle that finished while the tab was hidden still shows.
+        void loadBootstrap();
+        return;
+      }
       void loadBootstrap();
     }, conceptRegenPending ? 5000 : 6000);
     return () => {
@@ -128,7 +168,7 @@ export default function ContentStudioPanel() {
         bundlePollRef.current = null;
       }
     };
-  }, [conceptRegenPending, contentBundle, loadBootstrap]);
+  }, [showsBootstrap, conceptRegenPending, bundleVersion, loadBootstrap]);
 
   const handleReanalyze = useCallback(async () => {
     setReanalyzeBusy(true);
