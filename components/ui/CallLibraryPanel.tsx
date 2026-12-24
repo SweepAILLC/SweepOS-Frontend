@@ -390,7 +390,7 @@ export default function CallLibraryPanel() {
       <div className="max-w-6xl mx-auto w-full">
         <div className="flex items-start justify-between gap-4 mb-6">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Sales Data</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Sales</p>
             <h2 className="text-2xl font-bold text-gray-900 dark:text-gray-100">Call Library</h2>
             <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
               AI coaching reports from synced Fathom calls—context, strengths, weaknesses, and scores. Sync meetings

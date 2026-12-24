@@ -6,6 +6,8 @@ module.exports = {
     './app/**/*.{js,ts,jsx,tsx,mdx}',
     './lib/**/*.{js,ts,jsx,tsx}',
     './hooks/**/*.{js,ts,jsx,tsx}',
+    // SidebarContext builds the main-area offsets (lg:pl-[5rem], lg:pl-[calc(5rem+20rem)]).
+    './contexts/**/*.{js,ts,jsx,tsx}',
   ],
   darkMode: 'class',
   theme: {

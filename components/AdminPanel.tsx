@@ -38,9 +38,11 @@ import type { DateWindowParams } from '@/lib/api';
 
 /** Human-readable tab name for org tab permissions (internal keys stay snake_case). */
 function tabPermissionDisplayName(tab: string): string {
-  if (tab === 'content_studio') return 'Marketing Intel';
+  if (tab === 'content_studio') return 'Marketing';
   if (tab === 'kpi_command_center') return 'Team KPIs';
-  if (tab === 'call_library') return 'Sales Data';
+  if (tab === 'call_library') return 'Sales';
+  if (tab === 'terminal') return 'Home';
+  if (tab === 'sweep_setter') return 'Conversations';
   return tab.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 }
 

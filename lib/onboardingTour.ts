@@ -9,18 +9,26 @@ export interface OnboardingTourContext {
 }
 
 interface TourStepDef {
-  /** Nav tab this step points at — must match the `data-tour="nav-<tab>"` attribute
-   * added to that tab's button in Navbar.tsx. Omit for intro/closing steps. */
+  /** Nav tab this step opens. Unless `selector` is set, the step points at the
+   * `data-tour="nav-<tab>"` button in Navbar.tsx. Omit for intro/closing steps. */
   tab?: TabId;
+  /** Show the step when any of these tabs is visible (default: just `tab`); the step
+   * opens the first visible one. Used for sidebar groups such as Sales and Marketing. */
+  anyOf?: TabId[];
+  /** `data-tour` value to point at instead of `nav-<tab>` (a group header, the account menu). */
+  selector?: string;
   title: string;
   description: string;
 }
+
+/** Settings and Intelligence open from the account menu at the bottom of the sidebar. */
+const ACCOUNT_MENU = 'nav-account';
 
 /** Ordered content, in the order the tour should walk through the app. */
 const STEP_DEFS: TourStepDef[] = [
   {
     tab: 'terminal',
-    title: 'Terminal',
+    title: 'Home',
     description:
       'Your daily snapshot — cash collected, MRR, upcoming calls, and failed payments, all in one view.',
   },
@@ -31,22 +39,20 @@ const STEP_DEFS: TourStepDef[] = [
       'Every client, from cold lead to active. Drag a card to move them through lifecycle stages.',
   },
   {
-    tab: 'funnels',
-    title: 'Funnels',
-    description:
-      'Track funnel performance end to end — lead capture, event tracking, and conversion, from landing page to booked call.',
-  },
-  {
-    tab: 'content_studio',
-    title: 'Marketing Intel',
-    description:
-      'AI-drafted content ideas grounded in your real sales calls and Instagram performance — not generic advice.',
-  },
-  {
     tab: 'call_library',
-    title: 'Sales Data',
+    anyOf: ['call_library', 'sweep_setter'],
+    selector: 'nav-group-sales',
+    title: 'Sales',
     description:
-      'Your most common objections and closer weaknesses, plus every sales call transcribed and analyzed.',
+      'Your most common objections and closer weaknesses, rep scorecards, every sales call transcribed and analyzed, and your DM conversations.',
+  },
+  {
+    tab: 'funnels',
+    anyOf: ['funnels', 'content_studio'],
+    selector: 'nav-group-marketing',
+    title: 'Marketing',
+    description:
+      'Funnels tracked end to end, from landing page to booked call, plus organic content, ads, and AI content ideas grounded in your real sales calls.',
   },
   {
     tab: 'automations',
@@ -61,9 +67,10 @@ const STEP_DEFS: TourStepDef[] = [
   },
   {
     tab: 'intelligence',
+    selector: ACCOUNT_MENU,
     title: 'Intelligence',
     description:
-      "Your business profile — ICP, offers, and sales signals — that grounds everything the AI drafts for you.",
+      "Your business profile — ICP, offers, and sales signals — that grounds everything the AI drafts for you. It opens from the account menu.",
   },
   {
     tab: 'org_portal',
@@ -78,9 +85,10 @@ const STEP_DEFS: TourStepDef[] = [
   },
   {
     tab: 'settings',
+    selector: ACCOUNT_MENU,
     title: 'Settings',
     description:
-      'Theme, accounts, team, and tool connections live here. Next we walk each settings tab.',
+      'Theme, accounts, team, and tool connections live in Settings, in the account menu. Next we walk each settings tab.',
   },
 ];
 
@@ -212,7 +220,7 @@ export function buildOnboardingSteps(
   onNavigateToTab?: (tab: TabId) => void
 ): DriveStep[] {
   const visibleSteps = STEP_DEFS.filter(
-    (s) => !s.tab || shouldShowNavTab(s.tab, ctx)
+    (s) => !s.tab || (s.anyOf ?? [s.tab]).some((t) => shouldShowNavTab(t, ctx))
   );
   const canManageSettingsAdmin = isAdminOrOwnerRole(ctx);
 
@@ -248,11 +256,11 @@ export function buildOnboardingSteps(
 
   for (const step of visibleSteps) {
     if (!step.tab) continue;
-    const tab = step.tab;
+    const tab = (step.anyOf ?? [step.tab]).find((t) => shouldShowNavTab(t, ctx)) ?? step.tab;
     const isSettingsNav = tab === 'settings';
-    const isFooterNav = tab === 'settings' || tab === 'intelligence';
+    const isFooterNav = step.selector === ACCOUNT_MENU;
     steps.push({
-      element: navSelector(tab),
+      element: step.selector ? `[data-tour="${step.selector}"]` : navSelector(tab),
       disableActiveInteraction: true,
       popover: {
         title: step.title,

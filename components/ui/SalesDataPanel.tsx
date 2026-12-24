@@ -6,12 +6,9 @@ import RepManagement from '@/components/sales/RepManagement';
 import SalesDashboard from '@/components/sales/SalesDashboard';
 import { DateRangeProvider } from '@/contexts/DateRangeContext';
 
-export type SalesDataSub = 'dashboard' | 'reps' | 'library';
+import type { SalesDataSub } from '@/lib/navSubs';
 
-export function parseSalesDataSub(raw: string | string[] | undefined): SalesDataSub {
-  const v = Array.isArray(raw) ? raw[0] : raw;
-  return v === 'library' || v === 'reps' ? v : 'dashboard';
-}
+export { parseSalesDataSub, type SalesDataSub } from '@/lib/navSubs';
 
 const HEADINGS: Record<Exclude<SalesDataSub, 'library'>, { title: string; blurb: string }> = {
   dashboard: {
@@ -26,7 +23,7 @@ const HEADINGS: Record<Exclude<SalesDataSub, 'library'>, { title: string; blurb:
   },
 };
 
-/** Sales Data tab (?tab=call_library). Sub-view comes from the sidebar group (?sub=dashboard|reps|library). */
+/** Sales tab (?tab=call_library). Sub-view comes from the sidebar group (?sub=dashboard|reps|library). */
 export default function SalesDataPanel({ sub }: { sub: SalesDataSub }) {
   if (sub === 'library') return <CallLibraryPanel />;
   const h = HEADINGS[sub];
@@ -37,7 +34,7 @@ export default function SalesDataPanel({ sub }: { sub: SalesDataSub }) {
       <div className="max-w-6xl mx-auto w-full px-1 pb-12 space-y-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Sales Data</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Sales</p>
             <h2 className="text-2xl font-bold text-gray-900 dark:text-gray-100">{h.title}</h2>
             <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">{h.blurb}</p>
           </div>
