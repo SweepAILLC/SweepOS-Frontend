@@ -1076,6 +1076,31 @@ export interface SalesDashboardWeakness {
 
 export type SalesDashboardStage = 'discovery' | 'pitch' | 'objections';
 
+/** One AI-filled closer form whose call didn't close, with where it stalled. */
+export interface SalesCloserFormStall {
+  form_id: string;
+  client_id: string | null;
+  client_name: string | null;
+  call_at: string | null;
+  outcome: string;
+  outcome_label: string;
+  stall_point: string | null;
+  stall_stage: string | null;
+  objection: string | null;
+  next_move: string | null;
+  /** A closer confirmed the outcome with the Close Survey. */
+  confirmed: boolean;
+}
+
+export interface SalesCloserForms {
+  total: number;
+  ai_filled: number;
+  confirmed: number;
+  outcomes: { outcome: string; label: string; count: number }[];
+  stall_stages: { stage: string; label: string; count: number }[];
+  recent_stalls: SalesCloserFormStall[];
+}
+
 /**
  * Payment-based close rate for the range: clients whose first payment (or a closed
  * form / sale-closed call) falls in the range, over sales calls taken, capped at 100%.
@@ -1240,6 +1265,8 @@ export interface SalesDashboardResponse {
   reps: SalesDashboardRep[];
   /** Payment-based close rate for the org, or for the filtered closer. */
   payment_close?: SalesPaymentClose | null;
+  /** The AI-filled closer forms in the window (absent on an older backend). */
+  closer_forms?: SalesCloserForms;
   totals: {
     sales_calls: number;
     closed: number;
