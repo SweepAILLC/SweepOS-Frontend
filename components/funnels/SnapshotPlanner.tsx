@@ -20,7 +20,6 @@ import {
   gapZone,
   growthNeeded,
   marginalBreakEvenRoas,
-  monthlyProfit,
   profitMaxSpend,
   projectGoal,
   ratio2,
@@ -139,7 +138,11 @@ export function SnapshotVerdict({
     <section className="glass-card rounded-xl border border-white/10 p-4">
       <div className="flex flex-col lg:flex-row gap-4">
         <div className="flex-1 min-w-0 space-y-4">
-          <AdviceBlock title="What to do now" note="Based on your real results, last 4 weeks" advice={now} />
+          <AdviceBlock
+            title="What to do now"
+            note="Your whole ad account's real results, last 4 weeks (not just this funnel)"
+            advice={now}
+          />
           {plan ? <AdviceBlock title="If this snapshot comes true" note="Based on the numbers below" advice={plan} /> : null}
           {readiness && !readiness.configured ? (
             <p className="text-xs text-amber-700 dark:text-amber-300">
@@ -155,7 +158,11 @@ export function SnapshotVerdict({
           <Stat
             label="Suggested spend"
             value={r?.recommended_daily_spend != null ? `${usd0(r.recommended_daily_spend)}/day` : '—'}
-            sub={r?.recommended_expected_profit != null ? `${usd0(r.recommended_expected_profit)}/mo profit` : undefined}
+            sub={
+              r?.recommended_expected_profit != null
+                ? `${usd0(r.recommended_expected_profit)}/mo business profit, recurring revenue included`
+                : undefined
+            }
           />
           <Stat
             label="If it goes badly"
@@ -197,7 +204,6 @@ export default function SnapshotPlanner({
 }) {
   const be = breakEvenRoas(inputs.monthlySpend, inputs.fixedMonthly, inputs.variablePct);
   const zone = gapZone(inputs.roas, be);
-  const profitNow = monthlyProfit(inputs.monthlySpend, inputs.roas, inputs.fixedMonthly, inputs.variablePct, inputs.recurringCash);
   const sweep = useMemo(() => spendSweep(inputs), [inputs]);
   const peakSpend = profitMaxSpend(inputs);
   const plan = useMemo(
@@ -221,8 +227,6 @@ export default function SnapshotPlanner({
               value={`$${marginalBreakEvenRoas(inputs.variablePct).toFixed(2)}`}
               sub="back per extra $1"
             />
-            <Stat label="Back per $1" value={`$${inputs.roas.toFixed(2)}`} sub={slice?.roas != null ? `real: $${slice.roas.toFixed(2)}` : undefined} />
-            <Stat label="Profit / month" value={usd0(profitNow)} tone={profitNow >= 0 ? 'good' : 'bad'} />
           </div>
           {zone ? (
             <div className={`mt-3 rounded-lg border px-3 py-2 text-sm ${ZONE_STYLE[zone.zone].cls}`}>

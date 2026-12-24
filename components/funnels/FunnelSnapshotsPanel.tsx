@@ -122,6 +122,13 @@ function fieldHint(field: BaselineField | undefined): string | undefined {
   return undefined;
 }
 
+/** "2026-11-24" → "Nov 24", parsed as a local date (a bare ISO date would parse as UTC). */
+function formatDay(ymd: string): string {
+  const [y, m, d] = ymd.split('-').map(Number);
+  if (!y || !m || !d) return ymd;
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
 function NumField({
   label,
   value,
@@ -156,7 +163,7 @@ function NumField({
           type="text"
           inputMode="decimal"
           value={draft}
-          placeholder={placeholder}
+          placeholder={placeholder ? `e.g. ${placeholder}` : undefined}
           onChange={(e) => {
             const raw = e.target.value;
             if (!/^[\d,]*\.?\d*$/.test(raw.trim())) return;
@@ -427,6 +434,15 @@ export default function FunnelSnapshotsPanel({ mode, funnelId, initialScenarioId
       })
     : null;
 
+  // Same comparison syncBusiness() uses, so the warning shows exactly when Save will write org-wide costs.
+  const orgCostsChanged =
+    isPaid &&
+    !restricted &&
+    econ != null &&
+    (planner.fixedMonthly !== econ.fixed_monthly_costs ||
+      planner.variablePct !== econ.variable_cost_pct ||
+      planner.decay !== econ.roas_decay);
+
   /** Write business-wide numbers back so every funnel's next snapshot starts with them. */
   async function syncBusiness(): Promise<boolean> {
     if (!isPaid || restricted || !econ) return false;
@@ -546,7 +562,7 @@ export default function FunnelSnapshotsPanel({ mode, funnelId, initialScenarioId
           disabled={saving}
           className="px-2.5 py-1.5 text-[11px] font-semibold rounded-md bg-indigo-600 hover:bg-indigo-500 text-white disabled:opacity-50"
         >
-          {saving ? 'Saving…' : 'Save'}
+          {saving ? 'Saving…' : 'Save snapshot'}
         </button>
         <button
           type="button"
@@ -575,6 +591,17 @@ export default function FunnelSnapshotsPanel({ mode, funnelId, initialScenarioId
         >
           Use 30-day averages
         </button>
+        {baselines ? (
+          <span className="w-full text-xs text-gray-500 dark:text-gray-400">
+            Historic rates are the last 30 days ({formatDay(baselines.lookback_start)} – {formatDay(baselines.lookback_end)}),
+            not the date range on the scorecard.
+          </span>
+        ) : null}
+        {orgCostsChanged ? (
+          <span className="w-full text-xs text-amber-700 dark:text-amber-300">
+            Saving also updates fixed costs, variable costs and drop-off for every funnel in this business.
+          </span>
+        ) : null}
         {savedNote ? <span className="w-full text-[11px] text-emerald-600 dark:text-emerald-400">{savedNote}</span> : null}
         {saveError ? <span className="w-full text-[11px] text-rose-500">{saveError}</span> : null}
         {loadError ? <span className="w-full text-[11px] text-amber-600">{loadError}</span> : null}
@@ -582,8 +609,6 @@ export default function FunnelSnapshotsPanel({ mode, funnelId, initialScenarioId
 
       {isPaid ? (
         <>
-          {restricted ? null : <SnapshotVerdict readiness={readiness} plan={plan} onEditBusiness={() => setBusinessOpen(true)} />}
-
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
             <KpiCard label="Monthly revenue" value={formatUsd(paidOut.revenue)} sub={`${formatNum(paidOut.sales)} sales`} />
             <KpiCard
@@ -671,7 +696,6 @@ export default function FunnelSnapshotsPanel({ mode, funnelId, initialScenarioId
                 <OutRow label="Sales / mo" value={formatNum(paidOut.sales)} emphasize />
                 <OutRow label="Cost per call" value={formatUsd(paidOut.costPerCall)} />
                 <OutRow label="CPA" value={formatUsd(paidOut.cpa)} />
-                <OutRow label="Monthly revenue" value={formatUsd(paidOut.revenue)} emphasize />
               </div>
             </Section>
 
@@ -680,7 +704,7 @@ export default function FunnelSnapshotsPanel({ mode, funnelId, initialScenarioId
               subtitle={
                 restricted
                   ? 'Only owners and admins can change business costs. This snapshot keeps its own copy.'
-                  : 'Fixed costs, variable % and decay are shared by every funnel. Saving updates them for all.'
+                  : 'Fixed costs, variable % and drop-off are shared by every funnel.'
               }
             >
               <div className="grid grid-cols-2 gap-3">
@@ -732,10 +756,12 @@ export default function FunnelSnapshotsPanel({ mode, funnelId, initialScenarioId
               <div className="mt-3 border-t border-gray-200/50 dark:border-white/10 pt-2 space-y-0.5">
                 <OutRow label="Fixed costs on this funnel" value={usd0(funnelFixed)} />
                 <OutRow label="Variable costs" value={formatUsd(variableCost)} />
-                <OutRow label="Monthly profit" value={profit == null ? '—' : usd0(profit)} positive={profit != null && profit >= 0} emphasize />
               </div>
             </Section>
           </div>
+
+          {/* The model comes first; advice from real results follows it. */}
+          {restricted ? null : <SnapshotVerdict readiness={readiness} plan={plan} onEditBusiness={() => setBusinessOpen(true)} />}
 
           {plannerInputs ? (
             <SnapshotPlanner
