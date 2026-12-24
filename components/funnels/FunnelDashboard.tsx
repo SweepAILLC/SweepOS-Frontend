@@ -294,10 +294,15 @@ export default function FunnelDashboard({
   const [linkedCampaigns, setLinkedCampaigns] = useState<{ id: string; name: string | null }[]>([]);
   const [selectedCampaignId, setSelectedCampaignId] = useState<string | null>(null);
   const hasLinkedCampaigns = linkedCampaigns.length > 0;
-  // Which funnel's mappings have come back: until then, reserve the drawer's gutter.
+  // Which funnel's mappings have come back: the Ad performance button waits for this
+  // funnel's own list, so it never offers the previous funnel's campaigns.
   const [campaignsFor, setCampaignsFor] = useState<string | null>(null);
+  const adPerfReady = funnelId != null && campaignsFor === funnelId && hasLinkedCampaigns;
+  const [adPerfOpen, setAdPerfOpen] = useState(false);
+  const closeAdPerf = useCallback(() => setAdPerfOpen(false), []);
   useEffect(() => {
     setSelectedCampaignId(null);
+    setAdPerfOpen(false);
     if (!funnelId) {
       setLinkedCampaigns([]);
       setCampaignsFor(null);
@@ -509,11 +514,7 @@ export default function FunnelDashboard({
   );
 
   return (
-    <div
-      className={`px-4 sm:px-6 lg:px-8 py-6 space-y-4 min-w-0 ${
-        funnelId && (campaignsFor !== funnelId || hasLinkedCampaigns) ? 'lg:pr-[3.75rem]' : ''
-      }`}
-    >
+    <div className="px-4 sm:px-6 lg:px-8 py-6 space-y-4 min-w-0">
       {/* Header: the only controls on the page */}
       <div className="flex flex-wrap items-center gap-2">
         {onBack ? (
@@ -676,7 +677,7 @@ export default function FunnelDashboard({
         </div>
       ) : null}
 
-      {/* Left: leak + UTM stacked. Right: scorecard fills through to the Ad Performance rail. */}
+      {/* Left: leak + UTM stacked. Right: the scorecard; Ad performance opens from its header. */}
       <div className="flex flex-col xl:flex-row gap-4 items-stretch">
       <div className="w-full xl:w-[22rem] xl:flex-shrink-0 space-y-4 order-2 xl:order-1 min-w-0">
         <Panel
@@ -801,12 +802,24 @@ export default function FunnelDashboard({
             Weekly scorecard · {formatRange(start, end)}
           </div>
           <div className="flex flex-wrap items-center gap-3">
+            {adPerfReady ? (
+              <button
+                type="button"
+                onClick={() => setAdPerfOpen(true)}
+                aria-haspopup="dialog"
+                className="inline-flex items-center gap-1.5 rounded-md border border-gray-300 dark:border-white/10 bg-white/80 dark:bg-black/30 px-2.5 py-1 text-xs font-medium text-gray-800 dark:text-gray-100 hover:bg-sky-500/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-500"
+              >
+                Ad performance
+                {selectedCampaignId ? <span className="text-sky-700 dark:text-sky-300">· 1 campaign</span> : null}
+              </button>
+            ) : null}
             {showPaidSnapshot ? (
               <FunnelSnapshotPicker
                 key={funnelId ?? 'all-paid'}
                 mode="paid_vsl"
                 funnelId={funnelId}
-                noneLabel="Averages"
+                label="Benchmark"
+                noneLabel={scorecard?.benchmark_source === 'compare' ? 'Compare range average' : 'Range average'}
                 onChange={setPaidSnapshot}
                 refreshKey={pickerRefreshN}
                 preferId={pickerRefresh.preferId}
@@ -815,9 +828,9 @@ export default function FunnelDashboard({
           </div>
         </div>
         {selectedCampaignId ? (
-          <p className="mb-2 text-[11px] text-gray-500 dark:text-gray-400">
-            Scoped to one campaign (via the Ad performance tab, far right) — read-only; hand edits apply to the
-            funnel-wide total, so switch back to &quot;All linked campaigns&quot; there to edit.
+          <p className="mb-2 text-xs text-gray-500 dark:text-gray-400">
+            Showing one campaign&apos;s ad spend (picked in Ad performance), so the grid is read-only. Edits apply to the
+            whole funnel: pick &quot;All linked campaigns&quot; there to edit.
           </p>
         ) : null}
         <FunnelScorecardGrid
@@ -843,8 +856,10 @@ export default function FunnelDashboard({
       </div>
       </div>
 
-      {funnelId && hasLinkedCampaigns ? (
+      {funnelId && adPerfReady ? (
         <FunnelAdPerformanceDrawer
+          open={adPerfOpen}
+          onClose={closeAdPerf}
           funnelId={funnelId}
           linkedCampaigns={linkedCampaigns}
           selectedCampaignId={selectedCampaignId}

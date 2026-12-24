@@ -6,8 +6,8 @@ import type { FunnelScorecard, FunnelScorecardGroup, FunnelScorecardMetric } fro
  * The Google Sheet, in the app: one unified table, no group-header divider rows —
  * every metric is a plain row, in the backend's fixed order, sharing one
  * Metric/Benchmark/week header. The ad-performance breakdown (creatives, campaign
- * toggle) is a separate slide-in drawer (FunnelAdPerformanceDrawer) overlaying this
- * table on open, not rows inside it.
+ * toggle) is a slide-over (FunnelAdPerformanceDrawer) opened from the scorecard header,
+ * not rows inside it.
  * Weeks are Mon-Sun columns, and the Benchmark column (average of the range's
  * complete weeks, or of the compare range's weeks when the date filter's compare
  * is on) sits next to the header.
@@ -97,9 +97,9 @@ function EditableValue({
             if (e.key === 'Escape') setEditing(false);
           }}
           placeholder={overridden ? 'empty = computed' : ''}
-          className="w-24 rounded border border-indigo-400 bg-white dark:bg-gray-900 px-1.5 py-0.5 text-right tabular-nums text-sm"
+          className="w-24 rounded border border-sky-400 bg-white dark:bg-gray-900 px-1.5 py-0.5 text-right tabular-nums text-sm"
         />
-        {error ? <span className="text-[10px] text-red-500">{error}</span> : null}
+        {error ? <span className="text-xs text-red-500">{error}</span> : null}
       </span>
     );
   }
@@ -114,21 +114,21 @@ function EditableValue({
             : `Edited by hand. Calculated: ${formatKpiValue(original, metric.format)}. Click to change; clear to revert.`
           : 'Click to edit this week'
       }
-      className={`rounded px-1 -mx-1 hover:bg-indigo-500/10 hover:underline decoration-dotted ${
+      className={`rounded px-1 -mx-1 underline decoration-dotted underline-offset-2 hover:bg-sky-500/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-500 ${
         overridden
           ? writtenByAgent
-            ? 'underline decoration-cyan-400 decoration-dotted'
-            : 'underline decoration-indigo-400 decoration-dotted'
-          : ''
+            ? 'decoration-cyan-400'
+            : 'decoration-sky-500'
+          : 'decoration-gray-400 dark:decoration-gray-500'
       }`}
     >
       {formatKpiValue(value, metric.format)}
       {overridden ? (
         <span
-          className={`ml-0.5 align-super text-[9px] ${writtenByAgent ? 'text-cyan-500' : 'text-indigo-500'}`}
+          className={`ml-0.5 align-super text-[10px] ${writtenByAgent ? 'text-cyan-500' : 'text-sky-600 dark:text-sky-400'}`}
           aria-label={writtenByAgent ? 'set by an automated agent' : 'edited'}
         >
-          {writtenByAgent ? '🤖' : '✎'}
+          {writtenByAgent ? 'auto' : '✎'}
         </span>
       ) : null}
     </button>
@@ -174,14 +174,11 @@ function MetricRow({
         title={rowTitle}
         className={`sticky left-0 z-10 text-left font-normal py-1 pr-3 pl-1 border-t border-white/5 whitespace-nowrap ${
           rowDim
-            ? 'bg-gray-50 dark:bg-gray-900/70 text-gray-400 dark:text-gray-600'
+            ? 'bg-gray-50 dark:bg-gray-900 text-gray-500 dark:text-gray-400'
             : 'bg-white dark:bg-gray-950 text-gray-800 dark:text-gray-200'
         }`}
       >
         {m.label}
-        {rowReadOnly && !rowDim ? (
-          <span aria-hidden className="ml-1 text-[9px] text-gray-400 dark:text-gray-500">🔒</span>
-        ) : null}
       </th>
       <td
         title={
@@ -207,7 +204,7 @@ function MetricRow({
             title={rowTitle}
             className={`text-right py-1 px-2 tabular-nums border-t border-white/5 whitespace-nowrap ${
               rowDim
-                ? 'text-gray-400 dark:text-gray-600'
+                ? 'text-gray-500 dark:text-gray-400'
                 : w.in_progress
                 ? 'text-gray-400 dark:text-gray-500'
                 : 'text-gray-900 dark:text-gray-100'
@@ -277,17 +274,22 @@ export default function FunnelScorecardGrid({
   const { weeks, metrics, benchmark_weeks: benchmarkWeeks } = scorecard;
   const fromCompare = scorecard.benchmark_source === 'compare';
   const modelValue = (key: string): number | null => (model ? model.values[key] ?? null : null);
-  const benchmarkTint = model
-    ? 'bg-violet-500/10 text-violet-700 dark:text-violet-300'
-    : 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300';
+  // One name ("Benchmark") and one accent, whether it's the range average, the compare range or a snapshot.
+  const benchmarkTint = 'bg-sky-500/10 text-sky-800 dark:text-sky-200';
   const stickyCell = 'sticky left-0 z-10 bg-white dark:bg-gray-950';
 
   return (
     <div className={loading ? 'opacity-60 transition-opacity' : ''}>
+      {onEditCell ? (
+        <p className="mb-2 text-xs text-gray-600 dark:text-gray-300">
+          Click an underlined number to correct that week; rates recompute from it. Numbers without an underline are
+          calculated from the counts and can&apos;t be edited.
+        </p>
+      ) : null}
       <div className="overflow-x-auto rounded-lg border border-black/5 dark:border-white/10">
         <table className="w-full text-sm border-separate border-spacing-0">
           <thead>
-            <tr className="text-[11px] uppercase tracking-wide text-gray-500 dark:text-gray-400">
+            <tr className="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">
               <th scope="col" className={`${stickyCell} text-left font-medium py-1.5 pr-3 pl-1 whitespace-nowrap`}>
                 Metric
               </th>
@@ -302,8 +304,8 @@ export default function FunnelScorecardGrid({
                     : `Average of ${benchmarkWeeks} complete week${benchmarkWeeks === 1 ? '' : 's'} in this range`
                 }
               >
-                {model ? 'Model' : 'Benchmark'}
-                <div className="text-[10px] font-normal normal-case tracking-normal max-w-[7rem] truncate ml-auto">
+                Benchmark
+                <div className="text-xs font-normal normal-case tracking-normal max-w-[8rem] truncate ml-auto">
                   {model
                     ? model.name
                     : fromCompare ? `compare · ${benchmarkWeeks} wk${benchmarkWeeks === 1 ? '' : 's'}` : `avg of ${benchmarkWeeks} wk${benchmarkWeeks === 1 ? '' : 's'}`}
@@ -317,9 +319,9 @@ export default function FunnelScorecardGrid({
                 >
                   {weekHeader(w.week_start)}
                   {w.not_started ? (
-                    <div className="text-[10px] font-normal normal-case tracking-normal">upcoming</div>
+                    <div className="text-xs font-normal normal-case tracking-normal">upcoming</div>
                   ) : w.in_progress ? (
-                    <div className="text-[10px] font-normal normal-case tracking-normal">in progress</div>
+                    <div className="text-xs font-normal normal-case tracking-normal">in progress</div>
                   ) : null}
                 </th>
               ))}
@@ -341,16 +343,14 @@ export default function FunnelScorecardGrid({
           </tbody>
         </table>
       </div>
-      <p className="mt-3 text-[10px] text-gray-500 dark:text-gray-400">
+      <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
         {model
-          ? `Model = snapshot "${model.name}" scaled to one week, so each arrow reads "vs plan". Italic values aren't in the snapshot and fall back to the historic average. `
+          ? `Benchmark is snapshot "${model.name}" scaled to one week, so each arrow reads "vs plan". Italic values aren't in the snapshot and use the historic average. `
           : fromCompare
-          ? `Benchmark = the average week of the compare range (${compareLabel ?? ''}), so each arrow reads "vs then". `
-          : 'Benchmark = average of each complete week\'s value in this date range. '}
-        {onEditCell ? 'Click any count (leads, calls, cash, spend…) to correct a week; ✎ marks edited cells and rates recompute from them. ' : ''}
-        Dimmed rows are calculated from the count rows above and can&apos;t be edited directly.{' '}
-        Weeks where a metric can&apos;t be computed (e.g. CAC with no spend) are skipped. Columns are every Mon–Sun week that
-        starts inside the range, including ones still upcoming. Costs are green when below benchmark; ad spend is neutral.
+          ? `Benchmark is the average week of the compare range (${compareLabel ?? ''}), so each arrow reads "vs then". `
+          : 'Benchmark is the average of each complete week in this date range. '}
+        Columns are every Mon–Sun week that starts in the range. Costs are green when below the benchmark; ad spend is
+        neutral. Weeks where a metric can&apos;t be computed (e.g. CAC with no spend) are skipped.
       </p>
     </div>
   );
