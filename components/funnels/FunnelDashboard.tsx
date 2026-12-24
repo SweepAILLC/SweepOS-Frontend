@@ -300,6 +300,7 @@ export default function FunnelDashboard({
     setSelectedCampaignId(null);
     if (!funnelId) {
       setLinkedCampaigns([]);
+      setCampaignsFor(null);
       return;
     }
     let cancelled = false;
@@ -394,7 +395,13 @@ export default function FunnelDashboard({
   const paneKey = `${funnelId ?? ''}|${channel}`;
   // The Compare-to picker stays mounted beside a hidden Snapshots pane, so a save or delete
   // there has to tell it to reload its list and select the right row.
-  const [pickerRefresh, setPickerRefresh] = useState<{ n: number; preferId?: string }>({ n: 0 });
+  // Scoped to the funnel/channel it came from: a picker for another view must not see it.
+  const [pickerRefresh, setPickerRefresh] = useState<{ key: string; n: number; preferId?: string }>({ key: '', n: 0 });
+  const pickerRefreshN = pickerRefresh.key === paneKey ? pickerRefresh.n : 0;
+  useEffect(() => {
+    // Leaving the view drops its refresh, so coming back doesn't replay an old selection.
+    setPickerRefresh({ key: '', n: 0 });
+  }, [paneKey]);
   const [seenPanes, setSeenPanes] = useState<{ key: string; panes: string[] }>({ key: '', panes: [] });
   useEffect(() => {
     setSeenPanes((prev) => {
@@ -598,7 +605,7 @@ export default function FunnelDashboard({
           onSaved={(row) => {
             rememberActiveSnapshot('organic_dm', null, row.id);
             setOrganicSnapshot(row);
-            setPickerRefresh((p) => ({ n: p.n + 1, preferId: row.id }));
+            setPickerRefresh((p) => ({ key: paneKey, n: (p.key === paneKey ? p.n : 0) + 1, preferId: row.id }));
           }}
           onDeleted={(id) => {
             const wasActive = organicSnapshot?.id === id;
@@ -606,7 +613,7 @@ export default function FunnelDashboard({
               rememberActiveSnapshot('organic_dm', null, '');
               setOrganicSnapshot(null);
             }
-            setPickerRefresh((p) => ({ n: p.n + 1, preferId: wasActive ? '' : organicSnapshot?.id }));
+            setPickerRefresh((p) => ({ key: paneKey, n: (p.key === paneKey ? p.n : 0) + 1, preferId: wasActive ? '' : organicSnapshot?.id }));
           }}
         />
             </div>
@@ -625,7 +632,7 @@ export default function FunnelDashboard({
               funnelId={null}
               noneLabel="No model"
               onChange={setOrganicSnapshot}
-              refreshKey={pickerRefresh.n}
+              refreshKey={pickerRefreshN}
               preferId={pickerRefresh.preferId}
             />
           </div>
@@ -645,7 +652,7 @@ export default function FunnelDashboard({
           onSaved={(row) => {
             rememberActiveSnapshot('paid_vsl', funnelId, row.id);
             setPaidSnapshot(row);
-            setPickerRefresh((p) => ({ n: p.n + 1, preferId: row.id }));
+            setPickerRefresh((p) => ({ key: paneKey, n: (p.key === paneKey ? p.n : 0) + 1, preferId: row.id }));
           }}
           onDeleted={(id) => {
             const wasActive = paidSnapshot?.id === id;
@@ -653,7 +660,7 @@ export default function FunnelDashboard({
               rememberActiveSnapshot('paid_vsl', funnelId, '');
               setPaidSnapshot(null);
             }
-            setPickerRefresh((p) => ({ n: p.n + 1, preferId: wasActive ? '' : paidSnapshot?.id }));
+            setPickerRefresh((p) => ({ key: paneKey, n: (p.key === paneKey ? p.n : 0) + 1, preferId: wasActive ? '' : paidSnapshot?.id }));
           }}
         />
             </div>
@@ -800,7 +807,7 @@ export default function FunnelDashboard({
                 funnelId={funnelId}
                 noneLabel="Averages"
                 onChange={setPaidSnapshot}
-                refreshKey={pickerRefresh.n}
+                refreshKey={pickerRefreshN}
                 preferId={pickerRefresh.preferId}
               />
             ) : null}
