@@ -1,7 +1,8 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, type ComponentProps } from 'react';
 import { flushSync } from 'react-dom';
 import { useRouter } from 'next/router';
-import dynamic from 'next/dynamic';
+import dynamic, { type DynamicOptionsLoadingProps } from 'next/dynamic';
+import type IntelligenceSetupModalComponent from '@/components/intelligence/IntelligenceSetupModal';
 import { apiClient } from '@/lib/api';
 import Navbar, { type TabId } from '@/components/ui/Navbar';
 import { useSidebar } from '@/contexts/SidebarContext';
@@ -28,12 +29,50 @@ import { useLoading } from '@/contexts/LoadingContext';
 import { clearSessionCaches } from '@/lib/cache';
 import { startOnboardingTour } from '@/lib/onboardingTour';
 
-function TabLoading() {
+function TabLoading({ error, retry }: DynamicOptionsLoadingProps) {
+  // next/dynamic renders this same component when the chunk import fails (network drop,
+  // or old chunk hashes gone after a deploy). Show that instead of "Loading…" forever.
+  if (error) {
+    return (
+      <div className="py-16 text-center text-sm text-gray-600 dark:text-gray-300" role="alert">
+        <p>Couldn&apos;t load this tab.</p>
+        <div className="mt-3 flex justify-center gap-2">
+          {retry ? (
+            <button
+              type="button"
+              onClick={retry}
+              className="rounded-md border border-gray-300 px-3 py-1.5 text-sm hover:bg-gray-50 dark:border-white/15 dark:hover:bg-white/5"
+            >
+              Retry
+            </button>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="rounded-md border border-gray-300 px-3 py-1.5 text-sm hover:bg-gray-50 dark:border-white/15 dark:hover:bg-white/5"
+          >
+            Reload page
+          </button>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="py-16 text-center text-sm text-gray-500 dark:text-gray-400" role="status">
       Loading…
     </div>
   );
+}
+
+type SetupModalProps = ComponentProps<typeof IntelligenceSetupModalComponent>;
+
+/** Stands in when the setup modal's chunk fails: defer setup for this visit so the tour can run. */
+function SetupModalUnavailable({ onLater }: SetupModalProps) {
+  useEffect(() => {
+    onLater();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- defer once on mount
+  }, []);
+  return null;
 }
 
 // Each tab is its own chunk, fetched the first time it opens, so the first page load
@@ -51,7 +90,9 @@ const ResourcesPanel = dynamic(() => import('@/components/ui/ResourcesPanel'), {
 const AutomationsTab = dynamic(() => import('@/components/automations/AutomationsTab'), { loading: TabLoading });
 const SweepSetterTab = dynamic(() => import('@/components/sweep-setter/SweepSetterTab'), { loading: TabLoading });
 const OrgPortalPanel = dynamic(() => import('@/components/portal/OrgPortalPanel'), { loading: TabLoading });
-const IntelligenceSetupModal = dynamic(() => import('@/components/intelligence/IntelligenceSetupModal'));
+const IntelligenceSetupModal = dynamic<SetupModalProps>(() =>
+  import('@/components/intelligence/IntelligenceSetupModal').catch(() => ({ default: SetupModalUnavailable }))
+);
 
 /**
  * Start fetching the landing tab's chunk while /auth/me is still in flight, so the
@@ -73,7 +114,7 @@ function preloadTab(tab: TabId): void {
     owner: () => import('@/components/AdminPanel'),
   };
   void loaders[tab]?.().catch(() => {
-    /* the tab's own dynamic() load retries and shows its error */
+    /* the tab's own dynamic() load shows its error state (TabLoading) with Retry */
   });
 }
 
