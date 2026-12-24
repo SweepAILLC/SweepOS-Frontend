@@ -594,7 +594,7 @@ export default function FunnelSnapshotsPanel({ mode, funnelId, initialScenarioId
         {baselines ? (
           <span className="w-full text-xs text-gray-500 dark:text-gray-400">
             Historic rates are the last 30 days ({formatDay(baselines.lookback_start)} – {formatDay(baselines.lookback_end)}),
-            not the date range on the scorecard.
+            not the date range picked for the rest of this page.
           </span>
         ) : null}
         {orgCostsChanged ? (
