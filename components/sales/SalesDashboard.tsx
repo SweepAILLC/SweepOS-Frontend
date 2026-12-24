@@ -217,6 +217,7 @@ function CallsDashboard() {
   }, [load]);
 
   const t = data?.totals;
+  const pc = data?.payment_close ?? null;
   const maxObj = Math.max(0, ...(data?.objections ?? []).map((o) => o.count));
   const maxWeak = Math.max(0, ...(data?.weaknesses ?? []).map((w) => w.count));
   const maxStage = Math.max(0, ...(data?.hang_ups.by_stage ?? []).map((s) => s.count));
@@ -263,12 +264,18 @@ function CallsDashboard() {
             <Stat
               label="Sales calls analyzed"
               value={String(t.sales_calls)}
-              sub={`${t.closed} closed · ${t.not_closed} didn't`}
+              sub={`${t.closed} read as closed · ${t.not_closed} didn't`}
             />
             <Stat
-              label="Closed on call"
-              value={t.close_rate == null ? '—' : `${Math.round(t.close_rate * 100)}%`}
-              sub={`AI read of ${t.sales_calls} analyzed call${t.sales_calls === 1 ? '' : 's'}${t.avg_call_score == null ? '' : ` · avg score ${Math.round(t.avg_call_score)}`}`}
+              label="Close rate"
+              value={pc?.close_rate_pct == null ? '—' : `${Math.round(pc.close_rate_pct)}%`}
+              sub={
+                pc
+                  ? `${pc.closed} closed of ${pc.calls_taken} call${pc.calls_taken === 1 ? '' : 's'} taken${t.avg_call_score == null ? '' : ` · avg score ${Math.round(t.avg_call_score)}`}`
+                  : data?.salesperson
+                    ? 'No calendar calls linked to this closer'
+                    : 'Close rate unavailable'
+              }
             />
             <Stat
               label="Objections on lost calls"

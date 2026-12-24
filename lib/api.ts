@@ -1076,6 +1076,17 @@ export interface SalesDashboardWeakness {
 
 export type SalesDashboardStage = 'discovery' | 'pitch' | 'objections';
 
+/**
+ * Payment-based close rate for the range: clients whose first payment (or a closed
+ * form / sale-closed call) falls in the range, over sales calls taken, capped at 100%.
+ * Same formula as Home and Admin Health.
+ */
+export interface SalesPaymentClose {
+  closed: number;
+  calls_taken: number;
+  close_rate_pct: number | null;
+}
+
 /** One closer's scorecard on the Sales Dashboard (`reps[]`). */
 export interface SalesDashboardRep {
   name: string;
@@ -1097,6 +1108,8 @@ export interface SalesDashboardRep {
   top_weakness: { label: string; count: number } | null;
   top_objection: { label: string; count: number } | null;
   recent_calls: (SalesDashboardCallRef & { deal_closed: boolean; call_score: number | null })[];
+  /** Payment-based close rate over the calls this closer hosted; null when not linked to a user. */
+  payment_close?: SalesPaymentClose | null;
 }
 
 export interface SalesCommissionRep {
@@ -1225,6 +1238,8 @@ export interface SalesDashboardResponse {
   salespeople: string[];
   /** Every closer in the date range, regardless of the closer filter. */
   reps: SalesDashboardRep[];
+  /** Payment-based close rate for the org, or for the filtered closer. */
+  payment_close?: SalesPaymentClose | null;
   totals: {
     sales_calls: number;
     closed: number;
