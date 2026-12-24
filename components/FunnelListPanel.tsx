@@ -4,11 +4,9 @@ import { apiClient } from '@/lib/api';
 import { Funnel } from '@/types/funnel';
 import Button from './ui/primitives/Button';
 import GhlBadge from './funnels/GhlBadge';
-import { useLoading } from '@/contexts/LoadingContext';
 
 export default function FunnelListPanel() {
   const router = useRouter();
-  const { setLoading: setGlobalLoading } = useLoading();
   const [funnels, setFunnels] = useState<Funnel[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -18,7 +16,6 @@ export default function FunnelListPanel() {
   }, []);
 
   const loadFunnels = async () => {
-    setGlobalLoading(true, 'Loading funnels...');
     try {
       setLoading(true);
       const data = await apiClient.getFunnels();
@@ -28,7 +25,6 @@ export default function FunnelListPanel() {
       setError(err.message || 'Failed to load funnels');
     } finally {
       setLoading(false);
-      setGlobalLoading(false);
     }
   };
 

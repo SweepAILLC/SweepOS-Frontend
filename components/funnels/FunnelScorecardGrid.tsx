@@ -257,9 +257,19 @@ export default function FunnelScorecardGrid({
   onEditCell,
 }: FunnelScorecardGridProps) {
   if (!scorecard || scorecard.weeks.length === 0) {
+    if (loading) {
+      // Hold roughly the table's height so the page doesn't jump when the rows arrive.
+      return (
+        <div className="space-y-2 py-2 min-h-[36rem]" role="status" aria-label="Loading scorecard">
+          {Array.from({ length: 14 }, (_, i) => (
+            <div key={i} className="h-7 rounded bg-gray-200/60 dark:bg-white/5 animate-pulse motion-reduce:animate-none" />
+          ))}
+        </div>
+      );
+    }
     return (
       <p className="px-1 py-6 text-center text-sm text-gray-500 dark:text-gray-400">
-        {loading ? 'Loading…' : 'No complete or in-progress weeks start in this date range.'}
+        No complete or in-progress weeks start in this date range.
       </p>
     );
   }

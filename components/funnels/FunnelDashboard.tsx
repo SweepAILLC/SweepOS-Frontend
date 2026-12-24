@@ -341,8 +341,11 @@ export default function FunnelDashboard({
     if (wantsSnapshots(router.query.funnelView)) setView('snapshots');
   }, [router.query.funnelView]);
   // Owners/admins: business economics for the scorecard's break-even rows (403 for members → none).
+  // Only the all-funnels scorecard shows those rows, so a funnel or Organic view skips the call.
   const [economics, setEconomics] = useState<BusinessEconomics | null>(null);
+  const needsEconomics = !funnelId && channel !== 'organic';
   useEffect(() => {
+    if (!needsEconomics) return;
     let cancelled = false;
     apiClient
       .getBusinessEconomics()
@@ -355,7 +358,7 @@ export default function FunnelDashboard({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [needsEconomics]);
 
   // Funnels never offer "All time" (the scorecard needs a start), so start is always set.
   const start = range.start ?? range.end;
@@ -381,6 +384,18 @@ export default function FunnelDashboard({
   const showPaidSnapshot = Boolean(funnelId);
   const hasSnapshots = Boolean(funnelId) || isOrganicView;
   const activeView = hasSnapshots ? view : 'scorecard';
+  // Each pane mounts the first time it is shown and then stays mounted (hidden) for this
+  // funnel/channel, so switching back costs no refetch and keeps unsaved snapshot edits.
+  const paneKey = `${funnelId ?? ''}|${channel}`;
+  const [seenPanes, setSeenPanes] = useState<{ key: string; panes: string[] }>({ key: '', panes: [] });
+  useEffect(() => {
+    setSeenPanes((prev) => {
+      if (prev.key !== paneKey) return { key: paneKey, panes: [activeView] };
+      return prev.panes.includes(activeView) ? prev : { key: paneKey, panes: [...prev.panes, activeView] };
+    });
+  }, [paneKey, activeView]);
+  const paneSeen = (pane: 'scorecard' | 'snapshots') =>
+    activeView === pane || (seenPanes.key === paneKey && seenPanes.panes.includes(pane));
 
   useEffect(() => {
     setFunnelId(initialFunnelId);
@@ -481,7 +496,7 @@ export default function FunnelDashboard({
   return (
     <div
       className={`px-4 sm:px-6 lg:px-8 py-6 space-y-4 min-w-0 ${
-        funnelId && hasLinkedCampaigns ? 'lg:pr-[3.75rem]' : ''
+        funnelId ? 'lg:pr-[3.75rem]' : ''
       }`}
     >
       {/* Header: the only controls on the page */}
@@ -500,7 +515,7 @@ export default function FunnelDashboard({
           {viewTitle}
         </h2>
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-          {isOrganicView ? null : (
+          {isOrganicView || !data ? null : (
           <span
             className="inline-flex items-center gap-1.5 text-xs text-gray-600 dark:text-gray-300"
             title={
@@ -563,7 +578,10 @@ export default function FunnelDashboard({
         </div>
       </div>
 
-      {isOrganicView && activeView === 'snapshots' ? (
+      {isOrganicView ? (
+        <>
+          {paneSeen('snapshots') ? (
+            <div hidden={activeView !== 'snapshots'}>
         <FunnelSnapshotsPanel
           key="organic"
           mode="organic_dm"
@@ -580,8 +598,10 @@ export default function FunnelDashboard({
             }
           }}
         />
-      ) : isOrganicView ? (
-        <>
+            </div>
+          ) : null}
+          {paneSeen('scorecard') ? (
+            <div hidden={activeView === 'snapshots'} className="space-y-4">
           <div className="glass-card rounded-xl border border-white/10 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
             <div className="text-[11px] text-gray-500 dark:text-gray-400">
               <span className="font-semibold uppercase tracking-wide">Financial model</span>
@@ -597,8 +617,13 @@ export default function FunnelDashboard({
             />
           </div>
           <KpiCommandCenterPanel variant="organic" organicModel={organicSnapshot} />
+            </div>
+          ) : null}
         </>
-      ) : activeView === 'snapshots' && funnelId ? (
+      ) : (
+        <>
+          {funnelId && paneSeen('snapshots') ? (
+            <div hidden={activeView !== 'snapshots'}>
         <FunnelSnapshotsPanel
           key={funnelId}
           mode="paid_vsl"
@@ -615,8 +640,9 @@ export default function FunnelDashboard({
             }
           }}
         />
-      ) : (
-        <>
+            </div>
+          ) : null}
+          <div hidden={activeView === 'snapshots'} className="space-y-4">
       {error ? (
         <div className="glass-card rounded-xl border border-red-400/40 p-4 text-sm text-red-700 dark:text-red-300">
           {error}{' '}
@@ -905,7 +931,7 @@ export default function FunnelDashboard({
           <FunnelStepDropoff funnelId={funnelId} start={start} end={end} reloadKey={reloadKey} />
         </Panel>
       ) : null}
-
+          </div>
         </>
       )}
 
