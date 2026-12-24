@@ -264,15 +264,17 @@ function CallsDashboard() {
             <Stat
               label="Sales calls analyzed"
               value={String(t.sales_calls)}
-              sub={`${t.closed} closed · ${t.not_closed} didn't`}
+              sub={`${t.closed} read as closed · ${t.not_closed} didn't`}
             />
             <Stat
               label="Close rate"
               value={pc?.close_rate_pct == null ? '—' : `${Math.round(pc.close_rate_pct)}%`}
               sub={
                 pc
-                  ? `${pc.closed} paid of ${pc.calls_taken} call${pc.calls_taken === 1 ? '' : 's'} taken${t.avg_call_score == null ? '' : ` · avg score ${Math.round(t.avg_call_score)}`}`
-                  : 'No calendar calls linked to this closer'
+                  ? `${pc.closed} closed of ${pc.calls_taken} call${pc.calls_taken === 1 ? '' : 's'} taken${t.avg_call_score == null ? '' : ` · avg score ${Math.round(t.avg_call_score)}`}`
+                  : data?.salesperson
+                    ? 'No calendar calls linked to this closer'
+                    : 'Close rate unavailable'
               }
             />
             <Stat

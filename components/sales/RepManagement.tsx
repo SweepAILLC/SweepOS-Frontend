@@ -68,7 +68,7 @@ function Scorecard({ s }: { s: SalesDashboardRep }) {
           <p className="text-lg font-bold tabular-nums text-gray-900 dark:text-gray-100">{s.sales_calls}</p>
         </div>
         <div>
-          <p className={label} title="Clients who paid, over sales calls this rep hosted and took in the range">Close rate</p>
+          <p className={label} title="Clients who paid or were marked closed, over sales calls this rep hosted and took in the range (capped at 100%)">Close rate</p>
           <p className="text-lg font-bold tabular-nums text-gray-900 dark:text-gray-100">
             {payClose(s)}
             {s.payment_close ? (
@@ -328,7 +328,7 @@ function RepTable({
             <th className={thNum}>Cash as setter</th>
             <th className={thNum}>Payout</th>
             <th className={thNum}>Sales calls</th>
-            <th className={thNum} title="Clients who paid, over sales calls this rep hosted and took in the range">Close rate</th>
+            <th className={thNum} title="Clients who paid or were marked closed, over sales calls this rep hosted and took in the range (capped at 100%)">Close rate</th>
             <th className={thNum}>Avg score</th>
             <th className={th}>
               <span className="sr-only">Details</span>

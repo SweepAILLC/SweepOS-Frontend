@@ -66,7 +66,10 @@ export default function KpiRateTiles({ entries, thresholds, start, end }: Props)
       {TILES.map((tile) => {
         const den = totals[tile.den];
         const num = totals[tile.num];
-        const pct = den > 0 ? (num / den) * 100 : null;
+        // Close % and show-up % count a subset of their denominator: capped at 100%, same as
+        // the backend's capped_pct / sales_call_rate_counts.
+        const capped = tile.id === 'closing_rate_pct' || tile.id === 'show_up_pct';
+        const pct = den > 0 ? ((capped ? Math.min(num, den) : num) / den) * 100 : null;
         const tier = tierForMetric(tile.id, pct, thresholds);
         const key = METRIC_TO_THRESHOLD[tile.id];
         const band = thresholds[key] ?? DEFAULT_THRESHOLDS[key];
