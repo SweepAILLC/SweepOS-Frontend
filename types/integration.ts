@@ -371,7 +371,7 @@ export interface CalendarNotificationsSummary {
   connected: boolean;
 }
 
-/** Terminal dashboard summary (cash, MRR, top contributors). Used by CashCollectedAndMRR and TopRevenueContributors. */
+/** Terminal dashboard summary (cash, MRR, top contributors). */
 export interface TerminalCashSourceTotals {
   today?: number;
   last_7_days?: number;

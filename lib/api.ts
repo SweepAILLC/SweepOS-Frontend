@@ -4065,7 +4065,7 @@ class ApiClient {
     return response.data;
   }
 
-  // Funnels (cached for terminal - LeadsBySource and BookingRateByFunnel both call this)
+  // Funnels (cached for terminal - LeadsBySource calls this)
   async getFunnels(clientId?: string) {
     const cacheKey = clientId ? `${CACHE_KEYS.FUNNELS}_${clientId}` : CACHE_KEYS.FUNNELS;
     if (!clientId) {

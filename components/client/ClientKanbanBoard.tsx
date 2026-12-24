@@ -180,7 +180,7 @@ function buildOptimisticMergedClient(keep: Client, toRemove: Client[]): Client {
 }
 
 import { CALL_INSIGHTS_REANALYZED_EVENT, CLIENT_MERGED_EVENT } from './IntelligenceSection';
-import ShinyButton from '../ui/ShinyButton';
+import Button from '../ui/primitives/Button';
 import EmailComposer from '../brevo/EmailComposer';
 import SpeedToLeadModal from '@/components/client/SpeedToLeadModal';
 import { KanbanSkeleton } from '@/components/ui/SkeletonLoader';
@@ -1621,12 +1621,17 @@ export default function ClientKanbanBoard({
               </svg>
               {syncingRefreshing ? 'Syncing…' : 'Refresh'}
             </button>
-            <ShinyButton onClick={() => setIsCreateModalOpen(true)}>
-            <svg className="w-5 h-5 mr-2 inline" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-            </svg>
-            Create Client
-          </ShinyButton>
+            <Button
+              variant="primary"
+              onClick={() => setIsCreateModalOpen(true)}
+              icon={
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                </svg>
+              }
+            >
+              Create client
+            </Button>
           </div>
         </div>
         {syncError ? (

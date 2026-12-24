@@ -11,13 +11,13 @@ interface ToggleSwitchProps {
   offLabel?: string;
   id?: string;
   /** Accent when checked */
-  tone?: 'violet' | 'emerald' | 'cyan';
+  tone?: 'blue' | 'emerald' | 'cyan';
 }
 
 const TONE = {
-  violet: 'bg-violet-500 shadow-[0_0_12px_rgba(139,92,246,0.55)]',
-  emerald: 'bg-emerald-500 shadow-[0_0_12px_rgba(16,185,129,0.55)]',
-  cyan: 'bg-cyan-500 shadow-[0_0_12px_rgba(6,182,212,0.55)]',
+  blue: 'bg-blue-600',
+  emerald: 'bg-emerald-500',
+  cyan: 'bg-cyan-500',
 } as const;
 
 /**
@@ -31,7 +31,7 @@ export default function ToggleSwitch({
   onLabel = 'On',
   offLabel = 'Off',
   id,
-  tone = 'violet',
+  tone = 'blue',
 }: ToggleSwitchProps) {
   const switchId = id ?? (label ? `switch-${label.replace(/\s+/g, '-').toLowerCase()}` : undefined);
 
@@ -51,7 +51,7 @@ export default function ToggleSwitch({
         aria-label={label ? undefined : checked ? onLabel : offLabel}
         disabled={disabled}
         onClick={() => onChange(!checked)}
-        className={`relative h-7 w-12 shrink-0 rounded-full transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-gray-950 ${
+        className={`relative h-7 w-12 shrink-0 rounded-full transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/60 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-gray-950 ${
           checked
             ? TONE[tone]
             : 'bg-gray-300/80 dark:bg-gray-600/80 shadow-inner'
@@ -66,7 +66,7 @@ export default function ToggleSwitch({
       </button>
       <span
         className={`text-xs font-semibold uppercase tracking-wide tabular-nums min-w-[1.75rem] ${
-          checked ? 'text-violet-600 dark:text-violet-300' : 'text-gray-500 dark:text-gray-400'
+          checked ? 'text-blue-600 dark:text-blue-300' : 'text-gray-500 dark:text-gray-400'
         }`}
         aria-hidden
       >
