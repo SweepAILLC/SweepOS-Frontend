@@ -79,7 +79,7 @@ export default function FunnelAdPerformanceDrawer({
       <button
         type="button"
         className="fixed inset-0 z-[45] bg-black/35 lg:left-[var(--app-sidebar-width,14rem)]"
-        aria-label="Close ad performance"
+        aria-hidden
         tabIndex={-1}
         onClick={onClose}
       />
