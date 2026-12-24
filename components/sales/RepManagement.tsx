@@ -52,6 +52,12 @@ function RoleChip({ role }: { role: 'closer' | 'setter' }) {
   );
 }
 
+/** Payment-based close rate for a scorecard, or a dash when the rep has no linked calls. */
+function payClose(s: SalesDashboardRep): string {
+  const v = s.payment_close?.close_rate_pct;
+  return v == null ? '—' : `${Math.round(v)}%`;
+}
+
 /** A closer's scorecard: results, stage scores, weak spots and recent calls in the range. */
 function Scorecard({ s }: { s: SalesDashboardRep }) {
   return (
@@ -62,10 +68,14 @@ function Scorecard({ s }: { s: SalesDashboardRep }) {
           <p className="text-lg font-bold tabular-nums text-gray-900 dark:text-gray-100">{s.sales_calls}</p>
         </div>
         <div>
-          <p className={label} title="Share of this rep's recorded, analyzed sales calls the AI read as closed on the call">Closed on call</p>
+          <p className={label} title="Clients who paid, over sales calls this rep hosted and took in the range">Close rate</p>
           <p className="text-lg font-bold tabular-nums text-gray-900 dark:text-gray-100">
-            {s.close_rate == null ? '—' : `${Math.round(s.close_rate * 100)}%`}
-            <span className="ml-1 text-xs font-normal text-gray-500">({s.closed} closed)</span>
+            {payClose(s)}
+            {s.payment_close ? (
+              <span className="ml-1 text-xs font-normal text-gray-500">
+                ({s.payment_close.closed} of {s.payment_close.calls_taken} taken)
+              </span>
+            ) : null}
           </p>
         </div>
         <div>
@@ -318,7 +328,7 @@ function RepTable({
             <th className={thNum}>Cash as setter</th>
             <th className={thNum}>Payout</th>
             <th className={thNum}>Sales calls</th>
-            <th className={thNum} title="Share of recorded, analyzed sales calls the AI read as closed on the call">Closed on call</th>
+            <th className={thNum} title="Clients who paid, over sales calls this rep hosted and took in the range">Close rate</th>
             <th className={thNum}>Avg score</th>
             <th className={th}>
               <span className="sr-only">Details</span>
@@ -367,7 +377,7 @@ function RepTable({
                   </td>
                   <td className={`${tdNum} font-semibold`}>{money(c.payout_cents, true)}</td>
                   <td className={tdNum}>{sc ? sc.sales_calls : '—'}</td>
-                  <td className={tdNum}>{sc?.close_rate == null ? '—' : `${Math.round(sc.close_rate * 100)}%`}</td>
+                  <td className={tdNum}>{sc ? payClose(sc) : '—'}</td>
                   <td className={tdNum}>{sc ? <Score v={sc.avg_call_score} /> : '—'}</td>
                   <td className={`${td} text-gray-400`} aria-hidden>
                     <svg
@@ -499,7 +509,6 @@ export default function RepManagement() {
                       <span>
                         {s.sales_calls} call{s.sales_calls === 1 ? '' : 's'}
                       </span>
-                      <span>{s.close_rate == null ? '—' : `${Math.round(s.close_rate * 100)}% closed on call`}</span>
                       <Score v={s.avg_call_score} />
                     </span>
                   </li>
