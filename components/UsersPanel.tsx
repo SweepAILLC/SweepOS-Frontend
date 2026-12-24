@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { apiClient } from '@/lib/api';
-import ShinyButton from './ui/ShinyButton';
+import Button from './ui/primitives/Button';
 import { useLoading } from '@/contexts/LoadingContext';
 import type { TeamRole } from '@/types/team';
 
@@ -440,9 +440,9 @@ export default function UsersPanel() {
     <div className="space-y-6">
       <div className="flex flex-wrap justify-between items-center gap-2">
         <h2 className="text-2xl font-bold text-gray-900 dark:text-gray-100">Team Members</h2>
-        <ShinyButton onClick={openInviteForm}>
-          + Add Team Member
-        </ShinyButton>
+        <Button variant="primary" onClick={openInviteForm}>
+          + Add team member
+        </Button>
       </div>
 
       {(currentUserRole === 'admin' || currentUserRole === 'owner') && (

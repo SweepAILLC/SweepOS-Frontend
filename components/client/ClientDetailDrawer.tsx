@@ -175,13 +175,23 @@ export default function ClientDetailDrawer({
   };
 
   // Check if client is in Brevo when Brevo status is loaded
+  // Keyed on the email text, not the array, so a client refresh with the same emails does not
+  // look the contact up again.
+  const brevoEmailKey = client ? getAllClientEmails(client)[0] ?? '' : '';
+  const brevoCheckGenRef = useRef(0);
+  // The client the drawer shows now, so an add that finishes after a switch does not re-check
+  // the earlier client into the new one's header.
+  const shownClientIdRef = useRef<string | null>(null);
+  shownClientIdRef.current = client?.id ?? null;
   useEffect(() => {
-    if (brevoStatus?.connected && client && getAllClientEmails(client).length > 0) {
-      checkClientInBrevo();
+    if (brevoStatus?.connected && brevoEmailKey) {
+      void checkClientInBrevo();
     } else {
+      brevoCheckGenRef.current += 1;
       setClientInBrevo(false);
     }
-  }, [brevoStatus, client?.email, client?.emails]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- checkClientInBrevo reads the current client
+  }, [brevoStatus?.connected, brevoEmailKey]);
 
   const loadBrevoStatus = async () => {
     setBrevoLoading(true);
@@ -203,20 +213,18 @@ export default function ClientDetailDrawer({
       return;
     }
 
+    // A drawer switched to another client drops the earlier client's answer.
+    const gen = ++brevoCheckGenRef.current;
     setCheckingBrevoContact(true);
     try {
       const existingContact = await apiClient.getBrevoContactByEmail(emails[0]);
-      setClientInBrevo(existingContact !== null);
-    } catch (error: any) {
-      // If 404, contact doesn't exist
-      if (error.response?.status === 404) {
-        setClientInBrevo(false);
-      } else {
-        console.error('Error checking if client is in Brevo:', error);
-        setClientInBrevo(false);
-      }
+      if (gen === brevoCheckGenRef.current) setClientInBrevo(existingContact !== null);
+    } catch (error) {
+      // getBrevoContactByEmail already maps 404 to null; anything else is a real error.
+      console.error('Error checking if client is in Brevo:', error);
+      if (gen === brevoCheckGenRef.current) setClientInBrevo(false);
     } finally {
-      setCheckingBrevoContact(false);
+      if (gen === brevoCheckGenRef.current) setCheckingBrevoContact(false);
     }
   };
 
@@ -421,6 +429,7 @@ export default function ClientDetailDrawer({
     }
 
     setAddingToBrevo(true);
+    const addedClientId = client.id;
     try {
       const attributes: Record<string, any> = {
         FIRSTNAME: client.first_name,
@@ -436,7 +445,8 @@ export default function ClientDetailDrawer({
       // If it exists, update it; if not, create it
       let contactExists = false;
       try {
-        const existingContact = await apiClient.getBrevoContactByEmail(client.email);
+        // Fresh read: whether to create or update must not rest on a cached answer.
+        const existingContact = await apiClient.getBrevoContactByEmail(client.email, { fresh: true });
         contactExists = existingContact !== null;
       } catch (error: any) {
         // If 404, contact doesn't exist - that's fine, we'll create it
@@ -465,8 +475,10 @@ export default function ClientDetailDrawer({
         alert(`Successfully added ${client.first_name} ${client.last_name} to Brevo!`);
       }
       
-      // Refresh Brevo status in case it changed
+      // Refresh Brevo status in case it changed, then the contact state (the write above
+      // cleared the lookup cache), so the header switches to the Email button.
       await loadBrevoStatus();
+      if (shownClientIdRef.current === addedClientId) void checkClientInBrevo();
     } catch (error: any) {
       console.error('Failed to add/update client in Brevo:', error);
       const errorMessage = error.response?.data?.detail || error.message || 'Failed to add/update client in Brevo';
@@ -488,6 +500,7 @@ export default function ClientDetailDrawer({
             updateEnabled: false,
           });
           alert(`Successfully added ${client.first_name} ${client.last_name} to Brevo!`);
+          if (shownClientIdRef.current === addedClientId) void checkClientInBrevo();
         } catch (createError: any) {
           alert(`Error adding to Brevo: ${createError.response?.data?.detail || createError.message || 'Failed to create contact'}`);
         }

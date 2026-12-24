@@ -6,7 +6,7 @@ import { canManageOrgIntegrations } from '@/lib/tabAccess';
 import Navbar from '@/components/ui/Navbar';
 import { useSidebar } from '@/contexts/SidebarContext';
 import { useCurrentOrgName } from '@/hooks/useCurrentOrgName';
-import ShinyButton from '@/components/ui/ShinyButton';
+import Button from '@/components/ui/primitives/Button';
 import GhlFunnelSetup from '@/components/funnels/GhlFunnelSetup';
 import type { Funnel } from '@/types/funnel';
 import type { GhlFunnelOption } from '@/types/integration';
@@ -367,9 +367,9 @@ export default function NewFunnelPage() {
             ) : null}
 
             <div className="flex space-x-4">
-              <ShinyButton type="submit" disabled={loading}>
-                {loading ? 'Creating...' : 'Create Funnel'}
-              </ShinyButton>
+              <Button type="submit" variant="primary" loading={loading}>
+                {loading ? 'Creating…' : 'Create funnel'}
+              </Button>
               <button
                 type="button"
                 onClick={() => router.push('/')}

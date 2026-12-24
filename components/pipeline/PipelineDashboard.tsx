@@ -78,11 +78,10 @@ export default function PipelineDashboard({ isActive = true }: PipelineDashboard
           <h2 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-gray-100 truncate min-w-0">
             Pipeline
           </h2>
-          <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-            {programRangeLabel ? `Program ${programRangeLabel}` : null}
-            {programRangeLabel ? ' · ' : null}
-            Cold Lead → Engaged → Booked → No Show → No Close → Active → Offboarding → Dead
-          </p>
+          {/* The snapshot below names every stage, so the subtitle only carries the program dates. */}
+          {programRangeLabel ? (
+            <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">Program {programRangeLabel}</p>
+          ) : null}
         </div>
       </div>
 

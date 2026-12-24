@@ -26,7 +26,7 @@ import {
 import { DateRangeProvider, useDateRange } from '@/contexts/DateRangeContext';
 import PageDateRange from '@/components/ui/PageDateRange';
 import { rangeTitle } from '@/lib/dateRange';
-import ShinyButton from '@/components/ui/ShinyButton';
+import Button from '@/components/ui/primitives/Button';
 import ToggleSwitch from '@/components/ui/ToggleSwitch';
 import { ORG_TOGGLEABLE_TAB_IDS, sopLockKey } from '@/lib/tabAccess';
 import { useSopCategories } from '@/hooks/useSopCategories';
@@ -280,7 +280,8 @@ function OrgOwnerDashboardInner({
   useEffect(() => {
     let cancelled = false;
     const tick = async () => {
-      if (cancelled) return;
+      // A hidden browser tab skips the live refresh; the next visible tick picks it up.
+      if (cancelled || document.visibilityState !== 'visible') return;
       setLiveRefreshing(true);
       try {
         await onRefreshDashboard(win);
@@ -478,13 +479,14 @@ function OrgOwnerDashboardInner({
                   </p>
                 </div>
               ) : null}
-              <ShinyButton
+              <Button
+                variant="primary"
+                size="sm"
                 onClick={onSaveOrgSettings}
-                disabled={savingOrgSettings}
-                className="px-3 py-1.5 text-sm"
+                loading={savingOrgSettings}
               >
                 {savingOrgSettings ? 'Saving…' : 'Save'}
-              </ShinyButton>
+              </Button>
             </section>
 
             <section className="glass-card p-4 rounded-xl border border-gray-200 dark:border-white/10">

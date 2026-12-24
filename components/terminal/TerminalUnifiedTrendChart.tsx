@@ -21,7 +21,6 @@ import type { HealthTrendPeriod } from '@/types/admin';
 import { healthTrendPeriodsWithFinancesCash } from '@/lib/healthTrendMetrics';
 import { chartRevealBudgetMs, PREMIUM_LINE_ANIMATION } from '@/lib/premiumMotion';
 import { ChartSkeleton, PremiumContentGate } from '@/components/ui/PremiumMotion';
-import PortalKpiSnapshot from '@/components/portal/PortalKpiSnapshot';
 import { useOptionalDateRange } from '@/contexts/DateRangeContext';
 import { addDays, diffDays, formatRange, formatYmd, mondayOf } from '@/lib/dateRange';
 
@@ -367,8 +366,14 @@ export default function TerminalUnifiedTrendChart() {
       return;
     }
 
-    if (!animateChart) {
+    // Home keeps Overview mounted behind Money/Bookings; a reveal nobody can see would
+    // re-render the chart ~30 times a second, so a hidden chart draws its final frame.
+    const hidden =
+      document.visibilityState !== 'visible' ||
+      (containerRef.current != null && containerRef.current.offsetParent === null);
+    if (!animateChart || hidden) {
       setRevealProgress(1);
+      if (animateChart) setAnimateChart(false);
       return;
     }
 
@@ -429,9 +434,9 @@ export default function TerminalUnifiedTrendChart() {
   const axisTickClass = 'fill-gray-600 dark:fill-gray-400';
 
   return (
-    <div className="min-w-0 flex flex-col gap-4 sm:gap-6">
+    <div className="min-w-0 h-full flex flex-col">
       {/* Money: cash collected + deal revenue */}
-      <div className="glass-card p-4 sm:p-6 min-w-0 flex flex-col">
+      <div className="glass-card p-4 sm:p-6 min-w-0 flex flex-col flex-1">
         <div className="mb-3 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
           <div className="min-w-0">
             <h3 className="text-base sm:text-lg font-semibold text-gray-900 dark:text-gray-100">
@@ -576,16 +581,6 @@ export default function TerminalUnifiedTrendChart() {
         </div>
       </div>
 
-      {/* Follows the Terminal's date range (its own 7/30/90 toggle hides when controlled).
-          All time has no start, so it reads from 2000 and skips the live calendar sync. */}
-      <PortalKpiSnapshot
-        isActive
-        showFlags={false}
-        syncLive={pageRange ? pageRange.start != null : true}
-        rangeStart={pageRange ? pageRange.start ?? '2000-01-01' : undefined}
-        rangeEnd={pageRange?.end}
-        emptyHint="No KPI entries logged yet. Head to Funnels → Organic to start tracking."
-      />
 
     </div>
   );

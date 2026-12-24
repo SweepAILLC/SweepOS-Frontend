@@ -29,14 +29,14 @@ export function dashboardPeriodLabel(tr: DashboardTimeRange): string {
   return `Last ${tr} days`;
 }
 
-/** Params for GET finances summary — same semantics as FinancesDashboardPanel. */
+/** Params for GET finances summary. */
 export function financesSummaryApiParams(tr: DashboardTimeRange): { range: number; scope?: 'mtd' | 'all' } {
   if (tr === 'mtd') return { range: 30, scope: 'mtd' };
   if (tr === 'all') return { range: 365, scope: 'all' };
   return { range: tr };
 }
 
-/** Params for finances revenue timeline — same semantics as FinancesDashboardPanel. */
+/** Params for finances revenue timeline. */
 export function financesTimelineApiParams(tr: DashboardTimeRange): { days: number; scope?: 'mtd' | 'all' } {
   if (tr === 'mtd') return { days: 31, scope: 'mtd' };
   if (tr === 'all') return { days: 365, scope: 'all' };
@@ -136,162 +136,6 @@ export function mapCalendarTrendSummaryFromApi(row: CalendarTrendSummaryApi): Ca
     attendanceEligiblePast: row.attendance_eligible_past,
     showedUpCount: row.showed_up_count,
   };
-}
-
-/** Aggregate synced booking rows for the Calendar trends summary cards (client-side, matches selected range). */
-export function computeCalendarTrendSummaryFromRows(
-  upcoming: CalendarSyncedBookingRow[],
-  past: CalendarSyncedBookingRow[],
-  tr: DashboardTimeRange,
-  now = new Date()
-): CalendarTrendSummary {
-  const w = getCalendarTrendsActivityWindow(tr, now);
-  const nowMs = now.getTime();
-
-  const boundaryMs = (r: CalendarSyncedBookingRow) => {
-    const raw = r.end_time || r.start_time;
-    if (!raw) return null;
-    const t = new Date(raw).getTime();
-    return Number.isFinite(t) ? t : null;
-  };
-
-  const pastRows = past.filter((r) => {
-    const t = boundaryMs(r);
-    if (t == null || t >= nowMs) return false;
-    if (tr === 'all') return true;
-    return t >= w.pastStart.getTime();
-  });
-
-  const upcomingRows = upcoming.filter((r) => {
-    const t = boundaryMs(r);
-    if (t == null || t < nowMs) return false;
-    if (tr === 'all') return true;
-    const startMs = r.start_time ? new Date(r.start_time).getTime() : t;
-    return startMs >= w.upcomingStart.getTime() && startMs <= w.upcomingEnd.getTime();
-  });
-
-  const salesCalls = pastRows.filter((r) => r.is_sales_call && !r.cancelled);
-  const closedSalesCount = salesCalls.filter((r) => r.sale_closed === true).length;
-  const closeRatePct =
-    salesCalls.length > 0 ? Math.round((closedSalesCount / salesCalls.length) * 100) : null;
-
-  // Past sales calls count as attended unless explicitly marked no-show (matches calendar display_status).
-  const showedUpCount = salesCalls.filter((r) => !r.no_show).length;
-  const showUpRatePct =
-    salesCalls.length > 0 ? Math.round((showedUpCount / salesCalls.length) * 100) : null;
-
-  return {
-    upcomingCount: upcomingRows.length,
-    pastCount: pastRows.length,
-    closeRatePct,
-    salesCallsInRange: salesCalls.length,
-    closedSalesCount,
-    showUpRatePct,
-    attendanceEligiblePast: salesCalls.length,
-    showedUpCount,
-  };
-}
-
-/** Past meetings in the window immediately before the selected range (% change vs current past count). */
-export function computeCalendarPastCountTrendPct(
-  upcoming: CalendarSyncedBookingRow[],
-  past: CalendarSyncedBookingRow[],
-  tr: DashboardTimeRange,
-  now = new Date()
-): number | null {
-  if (tr === 'all') return null;
-
-  const w = getCalendarTrendsActivityWindow(tr, now);
-  const curStart = w.pastStart.getTime();
-  const curEnd = w.pastEnd.getTime();
-  const spanMs = Math.max(curEnd - curStart, 1);
-  const prevEnd = curStart;
-  const prevStart = prevEnd - spanMs;
-  const nowMs = now.getTime();
-
-  const countPastWindow = (start: number, end: number) =>
-    past.filter((r) => {
-      if (!r.start_time) return false;
-      const t = new Date(r.start_time).getTime();
-      if (t >= nowMs) return false;
-      return t >= start && t <= end;
-    }).length;
-
-  const cur = countPastWindow(curStart, curEnd);
-  const prev = countPastWindow(prevStart, prevEnd);
-  if (prev === 0) return cur === 0 ? 0 : null;
-  return ((cur - prev) / Math.abs(prev)) * 100;
-}
-
-/** Close rate in prior window vs current (percentage points). */
-export function computeCalendarCloseRateTrendPp(
-  upcoming: CalendarSyncedBookingRow[],
-  past: CalendarSyncedBookingRow[],
-  tr: DashboardTimeRange,
-  now = new Date()
-): number | null {
-  if (tr === 'all') return null;
-
-  const current = computeCalendarTrendSummaryFromRows(upcoming, past, tr, now);
-  if (current.closeRatePct == null) return null;
-
-  const w = getCalendarTrendsActivityWindow(tr, now);
-  const spanMs = Math.max(w.pastEnd.getTime() - w.pastStart.getTime(), 1);
-  const priorNow = new Date(w.pastStart.getTime());
-  const prior = computeCalendarTrendSummaryFromRows(upcoming, past, tr, priorNow);
-  if (prior.closeRatePct == null) return null;
-  return current.closeRatePct - prior.closeRatePct;
-}
-
-/** Upcoming appointments in the window immediately before the selected range (% change). */
-export function computeCalendarUpcomingCountTrendPct(
-  upcoming: CalendarSyncedBookingRow[],
-  past: CalendarSyncedBookingRow[],
-  tr: DashboardTimeRange,
-  now = new Date()
-): number | null {
-  if (tr === 'all') return null;
-
-  const w = getCalendarTrendsActivityWindow(tr, now);
-  const curStart = w.upcomingStart.getTime();
-  const curEnd = w.upcomingEnd.getTime();
-  const spanMs = Math.max(curEnd - curStart, 1);
-  const prevEnd = curStart;
-  const prevStart = prevEnd - spanMs;
-  const nowMs = now.getTime();
-
-  const countUpcomingWindow = (start: number, end: number) =>
-    upcoming.filter((r) => {
-      if (!r.start_time) return false;
-      const t = new Date(r.start_time).getTime();
-      if (t < nowMs) return false;
-      return t >= start && t <= end;
-    }).length;
-
-  const cur = countUpcomingWindow(curStart, curEnd);
-  const prev = countUpcomingWindow(prevStart, prevEnd);
-  if (prev === 0) return cur === 0 ? 0 : null;
-  return ((cur - prev) / Math.abs(prev)) * 100;
-}
-
-/** Show-up rate in prior window vs current (percentage points). */
-export function computeCalendarShowUpRateTrendPp(
-  upcoming: CalendarSyncedBookingRow[],
-  past: CalendarSyncedBookingRow[],
-  tr: DashboardTimeRange,
-  now = new Date()
-): number | null {
-  if (tr === 'all') return null;
-
-  const current = computeCalendarTrendSummaryFromRows(upcoming, past, tr, now);
-  if (current.showUpRatePct == null) return null;
-
-  const w = getCalendarTrendsActivityWindow(tr, now);
-  const spanMs = Math.max(w.pastEnd.getTime() - w.pastStart.getTime(), 1);
-  const priorNow = new Date(w.pastStart.getTime());
-  const prior = computeCalendarTrendSummaryFromRows(upcoming, past, tr, priorNow);
-  if (prior.showUpRatePct == null) return null;
-  return current.showUpRatePct - prior.showUpRatePct;
 }
 
 /** % change in Stripe revenue per customer for the period (proxy for LTV momentum). */

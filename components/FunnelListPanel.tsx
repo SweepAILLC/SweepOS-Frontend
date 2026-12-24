@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/router';
 import { apiClient } from '@/lib/api';
 import { Funnel } from '@/types/funnel';
-import ShinyButton from './ui/ShinyButton';
+import Button from './ui/primitives/Button';
 import GhlBadge from './funnels/GhlBadge';
 import { useLoading } from '@/contexts/LoadingContext';
 
@@ -100,9 +100,9 @@ export default function FunnelListPanel() {
     <div className="p-6">
       <div className="flex justify-between items-center mb-6">
         <h2 className="text-2xl font-bold text-gray-900 dark:text-gray-100">Funnels</h2>
-        <ShinyButton onClick={handleCreateFunnel}>
-          + New Funnel
-        </ShinyButton>
+        <Button variant="primary" onClick={handleCreateFunnel}>
+          + New funnel
+        </Button>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -110,9 +110,9 @@ export default function FunnelListPanel() {
           {funnels.length === 0 ? (
             <div className="glass-card p-4 flex flex-col items-center justify-center text-center">
               <p className="text-gray-600 dark:text-gray-300 mb-4">No paid funnels yet</p>
-              <ShinyButton onClick={handleCreateFunnel}>
-                Create Your First Funnel
-              </ShinyButton>
+              <Button variant="primary" onClick={handleCreateFunnel}>
+                Create your first funnel
+              </Button>
             </div>
           ) : null}
           {funnels.map((funnel) => (

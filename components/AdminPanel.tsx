@@ -6,7 +6,7 @@ import {
   OrganizationDashboardSummary,
   Invitation,
 } from '@/types/admin';
-import ShinyButton from './ui/ShinyButton';
+import Button from './ui/primitives/Button';
 import { useLoading } from '@/contexts/LoadingContext';
 import {
   ResponsiveContainer,
@@ -38,9 +38,11 @@ import type { DateWindowParams } from '@/lib/api';
 
 /** Human-readable tab name for org tab permissions (internal keys stay snake_case). */
 function tabPermissionDisplayName(tab: string): string {
-  if (tab === 'content_studio') return 'Marketing Intel';
+  if (tab === 'content_studio') return 'Marketing';
   if (tab === 'kpi_command_center') return 'Team KPIs';
-  if (tab === 'call_library') return 'Sales Data';
+  if (tab === 'call_library') return 'Sales';
+  if (tab === 'terminal') return 'Home';
+  if (tab === 'sweep_setter') return 'Conversations';
   return tab.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
@@ -104,11 +106,6 @@ export default function AdminPanel() {
   const orgDashWindowRef = useRef<DateWindowParams | undefined>(undefined);
   /** The dashboard load the modal's first refresh can reuse (org + window + when). */
   const lastDashLoadRef = useRef<{ orgId: string; winKey: string; at: number } | null>(null);
-  /** Rollup from GET /integrations/calendar/platform-sales-close-rate (matches each org Calendar tab). */
-  const [platformCalendarCloseRollup, setPlatformCalendarCloseRollup] = useState<{
-    all_time: { total_sales_calls: number; closed_count: number; close_rate_pct: number };
-    last_30d: { total_sales_calls: number; closed_count: number; close_rate_pct: number };
-  } | null>(null);
 
   const healthFinancesTrendData = useMemo(
     () => healthTrendPeriodsWithFinancesCash(health?.health_trend_periods ?? []),
@@ -136,16 +133,13 @@ export default function AdminPanel() {
         setOrganizations(orgsData);
         setPendingInvitations(Array.isArray(invsData) ? invsData : []);
       } else if (activeTab === 'health') {
-        setPlatformCalendarCloseRollup(null);
-        const [data, rollup, orgsData] = await Promise.all([
+        const [data, orgsData] = await Promise.all([
           apiClient.getGlobalHealth({
             refresh: opts?.refreshHealth,
           }) as Promise<GlobalHealth>,
-          apiClient.getPlatformCalendarSalesCloseRate().catch(() => null),
           apiClient.getOrganizations().catch(() => [] as Organization[]),
         ]);
         setHealth(data);
-        setPlatformCalendarCloseRollup(rollup);
         if (Array.isArray(orgsData) && orgsData.length) {
           setOrganizations(orgsData);
         }
@@ -498,9 +492,9 @@ export default function AdminPanel() {
         <div className="space-y-4 min-w-0 w-full max-w-full">
           <div className="flex flex-wrap justify-between items-center gap-3">
             <h2 className="text-xl font-semibold text-gray-900 dark:text-gray-100">Organizations</h2>
-            <ShinyButton onClick={() => setShowInviteOrg(true)}>
-              Invite Organization
-            </ShinyButton>
+            <Button variant="primary" onClick={() => setShowInviteOrg(true)}>
+              Invite organization
+            </Button>
           </div>
 
           {showInviteOrg && (
@@ -751,28 +745,17 @@ export default function AdminPanel() {
                 <p className="text-2xl font-bold text-gray-900 dark:text-gray-100 tabular-nums">
                   {health.show_up_rate_last_30d_pct == null ? '—' : `${health.show_up_rate_last_30d_pct}%`}
                 </p>
-                <p className="text-xs text-gray-500 dark:text-gray-500 mt-1">Past Cal.com / Calendly check-ins</p>
+                <p className="text-xs text-gray-500 dark:text-gray-500 mt-1">All orgs: sales calls taken ÷ booked (past calls, all calendars)</p>
               </div>
               <div className="glass-card p-4 rounded-lg border border-gray-200 dark:border-white/10 bg-white/80 dark:bg-white/5">
                 <p className="text-sm text-gray-600 dark:text-gray-400 digitized-text">
-                  Sales close rate (last 30d, Calendar definition)
+                  Sales close rate (last 30d)
                 </p>
                 <p className="text-2xl font-bold text-gray-900 dark:text-gray-100 tabular-nums">
-                  {platformCalendarCloseRollup?.last_30d
-                    ? platformCalendarCloseRollup.last_30d.total_sales_calls > 0
-                      ? `${platformCalendarCloseRollup.last_30d.close_rate_pct}%`
-                      : '—'
-                    : health.close_rate_last_30d_pct == null
-                      ? '—'
-                      : `${health.close_rate_last_30d_pct}%`}
+                  {health.close_rate_last_30d_pct == null ? '—' : `${health.close_rate_last_30d_pct}%`}
                 </p>
                 <p className="text-xs text-gray-500 dark:text-gray-500 mt-1">
-                  {platformCalendarCloseRollup?.last_30d &&
-                  platformCalendarCloseRollup.last_30d.total_sales_calls > 0
-                    ? `All orgs: ${platformCalendarCloseRollup.last_30d.closed_count} / ${platformCalendarCloseRollup.last_30d.total_sales_calls} past sales calls closed (marked closed or succeeded Stripe on client)`
-                    : platformCalendarCloseRollup
-                      ? 'No past Cal.com / Calendly sales calls in the last 30 days across workspaces'
-                      : 'Rollup unavailable; showing legacy health metric if present'}
+                  All orgs: closes ÷ sales calls taken, the same formula as each org&apos;s Home
                 </p>
               </div>
               <div className="glass-card p-4 rounded-lg border border-gray-200 dark:border-white/10 bg-white/80 dark:bg-white/5">

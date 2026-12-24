@@ -11,29 +11,23 @@ import {
 import { DateRangeProvider } from '@/contexts/DateRangeContext';
 import { useLoading } from '@/contexts/LoadingContext';
 import { formatApiError } from '@/lib/apiError';
+import { parseMarketingSub, type MarketingSub } from '@/lib/navSubs';
 import AdsTab from '@/components/marketing/AdsTab';
 import ContentEngineTab from '@/components/marketing/ContentEngineTab';
 import PerformanceTab from '@/components/marketing/PerformanceTab';
 import StoriesTab from '@/components/marketing/StoriesTab';
 
-type SubTab = 'organic' | 'ads' | 'content_engine';
+type SubTab = MarketingSub;
 
 /** Longest Content Engine waits for an ideas bundle it did not ask to regenerate. */
 const BUNDLE_WAIT_MAX_MS = 2 * 60 * 1000;
 
-// Sub-views are chosen from the sidebar (Navbar's Marketing Intel group); these labels title the page.
+// Sub-views are chosen from the sidebar (Navbar's Marketing group); these labels title the page.
 const SUB_TABS: { id: SubTab; label: string }[] = [
   { id: 'organic', label: 'Organic' },
   { id: 'ads', label: 'Ads' },
   { id: 'content_engine', label: 'Content Engine' },
 ];
-
-function parseSub(raw: string | string[] | undefined): SubTab {
-  const value = Array.isArray(raw) ? raw[0] : raw;
-  if (value === 'ads') return 'ads';
-  if (value === 'content_engine') return 'content_engine';
-  return 'organic';
-}
 
 type OrganicView = 'posts' | 'stories';
 
@@ -56,7 +50,7 @@ let lastBootstrap: ContentStudioBootstrap | null = null;
 
 export default function ContentStudioPanel() {
   const router = useRouter();
-  const sub = parseSub(router.query.sub);
+  const sub = parseMarketingSub(router.query.sub);
   const organicView = parseOrganicView(router.query.show);
   const setOrganicView = (view: OrganicView) => {
     const query = { ...router.query, show: view };
@@ -239,7 +233,7 @@ export default function ContentStudioPanel() {
   return (
     <div className="max-w-6xl mx-auto w-full px-1 pb-12 space-y-6">
       <div>
-        <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Marketing Intel</p>
+        <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Marketing</p>
         <h2 className="text-2xl font-bold text-gray-900 dark:text-gray-100">
           {SUB_TABS.find((t) => t.id === sub)?.label}
         </h2>

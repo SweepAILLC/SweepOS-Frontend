@@ -20,6 +20,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { apiClient, peekCachedClientsList } from '@/lib/api';
+import { useVisiblePoll } from '@/lib/useVisiblePoll';
 import { formatApiError } from '@/lib/apiError';
 import { recipientsFromClients, getEmailsForClient } from '@/lib/clientEmails';
 import { compareClientsForBoardColumn, isLeadPipelineColumn, type BoardLifecycleColumn } from '@/lib/leadFollowUp';
@@ -180,7 +181,7 @@ function buildOptimisticMergedClient(keep: Client, toRemove: Client[]): Client {
 }
 
 import { CALL_INSIGHTS_REANALYZED_EVENT, CLIENT_MERGED_EVENT } from './IntelligenceSection';
-import ShinyButton from '../ui/ShinyButton';
+import Button from '../ui/primitives/Button';
 import EmailComposer from '../brevo/EmailComposer';
 import SpeedToLeadModal from '@/components/client/SpeedToLeadModal';
 import { KanbanSkeleton } from '@/components/ui/SkeletonLoader';
@@ -712,19 +713,18 @@ export default function ClientKanbanBoard({
     }
   }, [applyClientUpdate]);
 
-  // Poll call-insight tags while pipeline tab is visible (debounced on bulk updates).
+  // Poll call-insight tags while the Pipeline tab is open and the browser tab is visible
+  // (a hidden browser tab skips ticks and catches up when shown); bulk updates debounce.
+  useVisiblePoll(refreshBoardTags, 60000, isActive);
   useEffect(() => {
     if (!isActive) return;
-    void refreshBoardTags();
-    const interval = setInterval(() => void refreshBoardTags(), 60000);
     const onClientsUpdated = () => scheduleBoardTagRefresh();
     window.addEventListener(TERMINAL_CLIENTS_UPDATED_EVENT, onClientsUpdated);
     return () => {
-      clearInterval(interval);
       window.removeEventListener(TERMINAL_CLIENTS_UPDATED_EVENT, onClientsUpdated);
       if (tagsDebounceRef.current) clearTimeout(tagsDebounceRef.current);
     };
-  }, [isActive, refreshBoardTags, scheduleBoardTagRefresh]);
+  }, [isActive, scheduleBoardTagRefresh]);
 
   useEffect(() => {
     const onCallInsightsReanalyzed = () => scheduleBoardTagRefresh();
@@ -1428,6 +1428,29 @@ export default function ClientKanbanBoard({
   }, [filteredClients, healthScores, callInsightTags]);
 
   const EMPTY_COLUMN: Client[] = useMemo(() => [], []);
+  // Kanban columns draw a page of cards; a new search or filter starts each column on page one.
+  const windowResetKey = [
+    deferredSearch.trim().toLowerCase(),
+    Array.from(selectedInsightTags).sort().join(','),
+    balanceDueFilter ? 'due' : '',
+    Array.from(selectedChannels).sort().join(','),
+    filteredColumn ?? '',
+  ].join('|');
+  // Cards saved from the drawer stay drawn past a column's window: a save can re-sort the
+  // card (a new follow-up date) and it must not vanish while its drawer is open.
+  const [savedClientIds, setSavedClientIds] = useState<ReadonlySet<string>>(() => new Set());
+  useEffect(() => {
+    setSavedClientIds((prev) => (prev.size ? new Set() : prev));
+  }, [windowResetKey]);
+  const handleClientSaved = useCallback(
+    (updated: Client) => {
+      if (updated?.id) {
+        setSavedClientIds((prev) => (prev.has(updated.id) ? prev : new Set(prev).add(updated.id)));
+      }
+      applyClientUpdate(updated);
+    },
+    [applyClientUpdate],
+  );
   const getClientsForColumn = (columnId: ColumnId) => {
     if (filteredColumn && filteredColumn !== columnId) return EMPTY_COLUMN;
     return clientsByColumn.get(columnId) ?? EMPTY_COLUMN;
@@ -1553,7 +1576,7 @@ export default function ClientKanbanBoard({
       <div className="mb-4 space-y-4 min-w-0">
         <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3">
           <div className="flex items-center gap-2 min-w-0">
-            <h2 className="text-lg sm:text-xl font-semibold text-gray-900 dark:text-gray-100">Client Management</h2>
+            <h2 className="text-lg sm:text-xl font-semibold text-gray-900 dark:text-gray-100">Clients</h2>
             {refreshing ? (
               <span className="text-xs text-gray-400 dark:text-gray-500 shrink-0" aria-live="polite">
                 Updating…
@@ -1621,12 +1644,17 @@ export default function ClientKanbanBoard({
               </svg>
               {syncingRefreshing ? 'Syncing…' : 'Refresh'}
             </button>
-            <ShinyButton onClick={() => setIsCreateModalOpen(true)}>
-            <svg className="w-5 h-5 mr-2 inline" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-            </svg>
-            Create Client
-          </ShinyButton>
+            <Button
+              variant="primary"
+              onClick={() => setIsCreateModalOpen(true)}
+              icon={
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                </svg>
+              }
+            >
+              Create client
+            </Button>
           </div>
         </div>
         {syncError ? (
@@ -1890,10 +1918,19 @@ export default function ClientKanbanBoard({
               </div>
             ) : null}
           </div>
-          <p className="text-[10px] text-gray-500 dark:text-gray-400 leading-snug max-w-xl">
-            Tags match <strong className="font-medium text-gray-600 dark:text-gray-300">any</strong> selection; balance
-            due adds clients with payments below offer total. Counts are for the full board.{boardView === 'kanban' ? ' Drag across empty board space to select cards; hold Shift to add.' : ''}
-          </p>
+          {selectedInsightTags.size > 0 || balanceDueFilter ? (
+            // Shown only while a rule-based filter is on, in both views, so touch and keyboard
+            // users can read how the filter matches.
+            <p className="text-xs text-gray-500 dark:text-gray-400 leading-snug max-w-xl">
+              {selectedInsightTags.size > 0 ? 'Tags match any selection. ' : ''}
+              {balanceDueFilter ? 'Balance due shows clients who paid less than the offer total. ' : ''}
+              Counts on the filter options cover the full board.
+            </p>
+          ) : boardView === 'kanban' ? (
+            <p className="text-xs text-gray-500 dark:text-gray-400 leading-snug max-w-xl">
+              Drag across empty board space to select cards; hold Shift to add.
+            </p>
+          ) : null}
         </div>
 
         {(searchQuery.trim() || selectedInsightTags.size > 0 || balanceDueFilter) && (
@@ -1987,6 +2024,8 @@ export default function ClientKanbanBoard({
                     id={column.id}
                     title={column.title}
                     clients={columnClients}
+                    windowResetKey={windowResetKey}
+                    savedClientIds={savedClientIds}
                     isActive={activeColumn === column.id}
                     dragOverId={dragOverId}
                     mergingCards={mergingCards}
@@ -2040,7 +2079,7 @@ export default function ClientKanbanBoard({
           setSelectedClient(null);
           setHighlightDealValue(false);
         }}
-        onClientSaved={applyClientUpdate}
+        onClientSaved={handleClientSaved}
         highlightDealValue={highlightDealValue}
         healthRefreshToken={healthRefreshToken}
         onHealthScoreLoaded={(cid) => {
@@ -2118,6 +2157,10 @@ interface KanbanColumnProps {
   id: ColumnId;
   title: string;
   clients: Client[];
+  /** Changes when search or filters change; the column then goes back to its first page. */
+  windowResetKey: string;
+  /** Clients saved from the drawer since the last filter change; always drawn. */
+  savedClientIds: ReadonlySet<string>;
   isActive: boolean;
   dragOverId: string | null;
   mergingCards: boolean;
@@ -2133,10 +2176,15 @@ interface KanbanColumnProps {
   onPriorityPinChange?: (client: Client) => void | Promise<void>;
 }
 
+/** Cards drawn per kanban column before "Show more". */
+const KANBAN_COLUMN_PAGE = 50;
+
 const KanbanColumn = memo(function KanbanColumn({
   id,
   title,
   clients,
+  windowResetKey,
+  savedClientIds,
   isActive,
   dragOverId,
   mergingCards,
@@ -2154,8 +2202,68 @@ const KanbanColumn = memo(function KanbanColumn({
   const { setNodeRef } = useDroppable({ id });
   const isLeadColumn = isLeadPipelineColumn(id);
   const accountColumn = isAccountColumn(id);
+  // Draw a window of cards, not the whole column: a column of hundreds of cards (each a
+  // sortable with its own listeners) made the board tens of thousands of pixels and slow to
+  // drag. The count, the column email and the filters still use every client in the column;
+  // selected and dragged cards past the window stay drawn so a batch never loses a card.
+  // A card that just arrived (a drop, a bulk move, a new client) or was pinned/unpinned here
+  // stays drawn even when the column's sort puts it past the window, so a card the user just
+  // acted on never vanishes. Only those are kept, so re-sorts (tags or scores arriving) don't
+  // grow the drawn set. Search or a filter change starts over.
+  const [visibleCount, setVisibleCount] = useState(KANBAN_COLUMN_PAGE);
+  const keptRef = useRef<Set<string>>(new Set());
+  const prevIdsRef = useRef<Set<string> | null>(null);
+  const shownRef = useRef<Client[]>([]);
+  const [pinTick, setPinTick] = useState(0);
+  const [lastResetKey, setLastResetKey] = useState(windowResetKey);
+  // On the render that notices a new filter, visibleCount has not reset yet; use page one.
+  const effectiveCount = lastResetKey !== windowResetKey ? KANBAN_COLUMN_PAGE : visibleCount;
+  if (lastResetKey !== windowResetKey) {
+    setLastResetKey(windowResetKey);
+    setVisibleCount(KANBAN_COLUMN_PAGE);
+    keptRef.current = new Set();
+    prevIdsRef.current = null;
+  }
+  const shownClients = useMemo(() => {
+    const kept = keptRef.current;
+    const prevIds = prevIdsRef.current;
+    if (prevIds && prevIds.size > 0) {
+      for (const c of clients) if (!prevIds.has(c.id)) kept.add(c.id);
+    }
+    prevIdsRef.current = new Set(clients.map((c) => c.id));
+    const next =
+      clients.length <= effectiveCount
+        ? clients
+        : clients.filter(
+            (c, i) =>
+              i < effectiveCount ||
+              kept.has(c.id) ||
+              savedClientIds.has(c.id) ||
+              selectedClientIds.has(c.id) ||
+              dragBatchIds.has(c.id) ||
+              c.id === activeDragClientId,
+          );
+    // Same cards in the same order: reuse the array so SortableContext doesn't redraw them all.
+    const prev = shownRef.current;
+    if (prev.length === next.length && prev.every((c, i) => c === next[i])) return prev;
+    shownRef.current = next;
+    return next;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- pinTick re-reads keptRef after a pin change
+  }, [clients, effectiveCount, savedClientIds, selectedClientIds, dragBatchIds, activeDragClientId, pinTick]);
+  const handlePinChange = useMemo(
+    () =>
+      onPriorityPinChange
+        ? (client: Client) => {
+            keptRef.current.add(client.id);
+            setPinTick((t) => t + 1);
+            return onPriorityPinChange(client);
+          }
+        : undefined,
+    [onPriorityPinChange],
+  );
+  const hiddenCount = clients.length - shownClients.length;
   // A new items array makes SortableContext re-render every card in the column.
-  const itemIds = useMemo(() => clients.map((c) => c.id), [clients]);
+  const itemIds = useMemo(() => shownClients.map((c) => c.id), [shownClients]);
 
   return (
     <div
@@ -2190,7 +2298,7 @@ const KanbanColumn = memo(function KanbanColumn({
       <div ref={setNodeRef} className="flex min-h-0 flex-1 flex-col">
         <SortableContext items={itemIds} strategy={verticalListSortingStrategy}>
           <div className="flex flex-col gap-2">
-            {clients.map((client) => (
+            {shownClients.map((client) => (
               <ClientCard
                 key={client.id}
                 client={client}
@@ -2206,11 +2314,21 @@ const KanbanColumn = memo(function KanbanColumn({
                 isLeadColumn={isLeadColumn}
                 isAccountColumn={accountColumn}
                 onDialedChange={onDialedChange}
-                onPriorityPinChange={onPriorityPinChange}
+                onPriorityPinChange={handlePinChange}
               />
             ))}
           </div>
         </SortableContext>
+        {hiddenCount > 0 ? (
+          <button
+            type="button"
+            onClick={() => setVisibleCount((n) => n + KANBAN_COLUMN_PAGE)}
+            className="mt-2 w-full rounded-md border border-gray-200 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-white/10 dark:text-gray-300 dark:hover:bg-white/5"
+          >
+            Show {Math.min(hiddenCount, KANBAN_COLUMN_PAGE)} more
+            <span className="ml-1 font-normal text-gray-500 dark:text-gray-400">({hiddenCount} not shown)</span>
+          </button>
+        ) : null}
         <div className="min-h-16 flex-1" aria-hidden />
       </div>
     </div>

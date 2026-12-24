@@ -2,21 +2,11 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiClient, CallLibraryItem, CallLibraryRep } from '@/lib/api';
 import { formatApiError } from '@/lib/apiError';
 import { useLoading } from '@/contexts/LoadingContext';
 import { APP_CALL_LIBRARY_SIDEBAR_WIDTH } from '@/components/ui/layoutConstants';
-
-// Local keyframes for shimmer (Tailwind arbitrary animations need a defined keyframe name)
-// Kept here to avoid touching global CSS.
-const shimmerStyle = `
-@keyframes shimmer {
-  0% { transform: translateX(-100%); opacity: .0; }
-  20% { opacity: .8; }
-  100% { transform: translateX(100%); opacity: .0; }
-}
-`;
 
 function isDirectVideoUrl(url: string): boolean {
   const u = url.toLowerCase();
@@ -314,15 +304,30 @@ export default function CallLibraryPanel() {
     void load();
   }, [load]);
 
-  // While there are pending calls, keep refreshing quietly in the background.
+  // While calls are being analysed, refresh quietly. Only 'pending' counts: a 'failed' call
+  // never completes, and treating it as pending reloaded every 5 s for as long as the screen
+  // stayed open. After each load (data changes) the wait doubles, 5 s up to 20 s (the regular
+  // poll's pace), while the pending set is unchanged; it starts over when the set changes.
+  // A hidden browser tab skips the load.
+  const pendingKey = itemsSorted
+    .filter((i) => i.status === 'pending')
+    .map((i) => i.id)
+    .join(',');
+  const pendingDelayRef = useRef({ key: '', ms: 5000 });
   useEffect(() => {
-    const hasPending = itemsSorted.some((i) => i.status !== 'complete');
-    if (!hasPending) return;
+    if (!pendingKey) return;
+    const d = pendingDelayRef.current;
+    if (d.key !== pendingKey) {
+      d.key = pendingKey;
+      d.ms = 5000;
+    } else {
+      d.ms = Math.min(d.ms * 2, 20_000);
+    }
     const t = window.setTimeout(() => {
-      void load();
-    }, 5000);
+      if (document.visibilityState === 'visible') void load();
+    }, d.ms);
     return () => window.clearTimeout(t);
-  }, [itemsSorted, load]);
+  }, [data, pendingKey, load]);
 
   // Webhook-driven imports: poll while the tab is visible so new calls appear without manual refresh.
   useEffect(() => {
@@ -397,11 +402,10 @@ export default function CallLibraryPanel() {
 
   return (
     <div className="w-full px-1 pb-12">
-      <style>{shimmerStyle}</style>
       <div className="max-w-6xl mx-auto w-full">
         <div className="flex items-start justify-between gap-4 mb-6">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Sales Data</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Sales</p>
             <h2 className="text-2xl font-bold text-gray-900 dark:text-gray-100">Call Library</h2>
             <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
               AI coaching reports from synced Fathom calls—context, strengths, weaknesses, and scores. Sync meetings
@@ -491,8 +495,7 @@ export default function CallLibraryPanel() {
                 {/* Graceful loading overlay that preserves clickability */}
                 {refreshing ? (
                   <div className="pointer-events-none absolute inset-0 z-[2]">
-                    <div className="absolute inset-0 bg-gradient-to-b from-violet-500/10 via-transparent to-transparent" />
-                    <div className="absolute top-0 left-0 right-0 h-12 bg-gradient-to-r from-transparent via-white/25 to-transparent dark:via-white/10 animate-[shimmer_1.2s_linear_infinite]" />
+                    <div className="absolute top-0 left-0 right-0 h-0.5 bg-blue-500/70 animate-pulse" />
                   </div>
                 ) : null}
                 <ul className="flex-1 min-h-0 overflow-auto overscroll-contain relative z-[1]">

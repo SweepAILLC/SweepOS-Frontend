@@ -46,10 +46,33 @@ function timeAgo(iso: string): string {
   return `${d}d ago`;
 }
 
+/**
+ * Where the bell sits. `sidebar` and `topbar` are the app shell (the panel opens
+ * downward, to the right of the rail or under the phone top bar); `floating` is the
+ * old round button pinned to the bottom-right corner.
+ */
+export type NotificationBellPlacement = 'sidebar' | 'topbar' | 'floating';
+
 interface Props {
   /** Switch the dashboard to the Pipeline tab (the drawer opens from the stored intent). */
   onOpenPipeline: () => void;
+  placement?: NotificationBellPlacement;
 }
+
+const BUTTON_CLASS: Record<NotificationBellPlacement, string> = {
+  sidebar:
+    'relative flex h-9 w-9 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-gray-900/5 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-white/5 dark:hover:text-gray-100',
+  topbar:
+    'relative flex h-10 w-10 items-center justify-center rounded-lg text-gray-600 transition-colors hover:bg-gray-900/5 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-white/5 dark:hover:text-gray-100',
+  floating:
+    'relative flex h-11 w-11 items-center justify-center rounded-full border border-gray-200 bg-white text-gray-600 shadow-lg hover:text-primary-600 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:text-primary-400',
+};
+
+const PANEL_POSITION: Record<NotificationBellPlacement, string> = {
+  sidebar: 'top-full left-0 mt-2',
+  topbar: 'top-full right-0 mt-2',
+  floating: 'bottom-full right-0 mb-2',
+};
 
 /**
  * The internal notification inbox: pipeline follow-ups (went cold, no-show back
@@ -57,7 +80,7 @@ interface Props {
  * Shared org-wide: clearing an item clears it for the whole
  * team. Polls the unread count every 60 s while the tab is visible.
  */
-export default function PipelineNotificationBell({ onOpenPipeline }: Props) {
+export default function PipelineNotificationBell({ onOpenPipeline, placement = 'floating' }: Props) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState<NotificationCategory | 'all'>('all');
@@ -168,7 +191,7 @@ export default function PipelineNotificationBell({ onOpenPipeline }: Props) {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="relative flex h-11 w-11 items-center justify-center rounded-full border border-gray-200 bg-white text-gray-600 shadow-lg hover:text-primary-600 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:text-primary-400"
+        className={BUTTON_CLASS[placement]}
         aria-label={`Notifications, ${count.unread} unread`}
         aria-expanded={open}
         title="Notifications"
@@ -183,9 +206,9 @@ export default function PipelineNotificationBell({ onOpenPipeline }: Props) {
         </svg>
         {count.unread > 0 && (
           <span
-            className={`absolute -right-1 -top-1 min-w-[1.15rem] rounded-full px-1 text-center text-[10px] font-semibold leading-[1.15rem] text-white ${
-              count.high_priority > 0 ? 'bg-red-500' : 'bg-primary-500'
-            }`}
+            className={`absolute min-w-[1.15rem] rounded-full px-1 text-center text-[10px] font-semibold leading-[1.15rem] text-white ${
+              placement === 'floating' ? '-right-1 -top-1' : 'right-0 top-0'
+            } ${count.high_priority > 0 ? 'bg-red-500' : 'bg-primary-500'}`}
           >
             {badge}
           </span>
@@ -194,7 +217,7 @@ export default function PipelineNotificationBell({ onOpenPipeline }: Props) {
 
       {open && (
         <div
-          className="absolute bottom-full right-0 z-[70] mb-2 w-[min(24rem,calc(100vw-1.5rem))] overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xl dark:border-gray-700 dark:bg-gray-900"
+          className={`absolute z-[70] ${PANEL_POSITION[placement]} w-[min(24rem,calc(100vw-1.5rem))] overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xl dark:border-gray-700 dark:bg-gray-900`}
           role="dialog"
           aria-label="Notifications"
         >

@@ -35,10 +35,15 @@ export default function LeadsBySource({ onLoadComplete }: LeadsBySourceProps = {
   const winRef = useRef(win);
   winRef.current = win;
   const cacheKeyRef = useRef('');
+  // Drops a response from an older load (an earlier date range that finished late).
+  const loadGenRef = useRef(0);
   cacheKeyRef.current = `${CACHE_KEYS.TERMINAL_LEADS_BY_SOURCE}:${winKey}`;
 
   useEffect(() => {
     initialLoadDone.current = false;
+    // Invalidate any load still running for the previous range right away, not when the
+    // deferred load below starts, so a late answer can't land under this range.
+    loadGenRef.current += 1;
     const run = () => void loadLeadSources(false, true);
     if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
       const id = window.requestIdleCallback(run, { timeout: 2500 });
@@ -49,10 +54,45 @@ export default function LeadsBySource({ onLoadComplete }: LeadsBySourceProps = {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reload when the page range changes
   }, [winKey]);
 
-  // Live polling: avoid forceRefresh — same N×analytics pattern as BookingRateByFunnel.
+  // Live polling: avoid forceRefresh, which would refetch analytics for every funnel.
+  // A cache miss costs 1 + one request per funnel, so a browser tab nobody is looking at
+  // (or Home with Overview hidden behind Money/Bookings) skips the tick.
+  // A skipped tick is made up as soon as the card is seen again (browser tab back in front,
+  // or Overview opened), so the card is never more than one interval stale when visible.
+  const pollRootRef = useRef<HTMLDivElement>(null);
+  const missedTickRef = useRef(false);
   useEffect(() => {
-    const interval = setInterval(() => loadLeadSources(false, false), 60 * 1000);
-    return () => clearInterval(interval);
+    const isSeen = () =>
+      document.visibilityState === 'visible' &&
+      !(pollRootRef.current && pollRootRef.current.offsetParent === null);
+    const catchUp = () => {
+      if (missedTickRef.current && isSeen()) {
+        missedTickRef.current = false;
+        void loadLeadSources(false, false);
+      }
+    };
+    const interval = setInterval(() => {
+      if (!isSeen()) {
+        missedTickRef.current = true;
+        return;
+      }
+      void loadLeadSources(false, false);
+    }, 60 * 1000);
+    const onVis = () => catchUp();
+    document.addEventListener('visibilitychange', onVis);
+    // Fires when the hidden Overview panel is shown again (display:none toggles intersection).
+    const io =
+      typeof IntersectionObserver !== 'undefined' && pollRootRef.current
+        ? new IntersectionObserver((entries) => {
+            if (entries.some((e) => e.isIntersecting)) catchUp();
+          })
+        : null;
+    if (io && pollRootRef.current) io.observe(pollRootRef.current);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVis);
+      io?.disconnect();
+    };
   }, []);
 
   useEffect(() => {
@@ -63,11 +103,13 @@ export default function LeadsBySource({ onLoadComplete }: LeadsBySourceProps = {
   }, [loading, leadSources.length, animatePie]);
 
   const loadLeadSources = async (forceRefresh = false, showLoading = false) => {
+    const gen = ++loadGenRef.current;
+    const cacheKey = cacheKeyRef.current;
     try {
       if (showLoading || !initialLoadDone.current) setLoading(true);
 
       if (!forceRefresh) {
-        const cached = cache.get<LeadSource[]>(cacheKeyRef.current);
+        const cached = cache.get<LeadSource[]>(cacheKey);
         if (cached?.length) {
           setLeadSources(cached);
           initialLoadDone.current = true;
@@ -139,13 +181,14 @@ export default function LeadsBySource({ onLoadComplete }: LeadsBySourceProps = {
         .sort((a, b) => b.visitors - a.visitors)
         .slice(0, 10);
 
+      if (gen !== loadGenRef.current) return;
       setLeadSources(sources);
-      cache.set(cacheKeyRef.current, sources, TERMINAL_CACHE_TTL_MS);
+      cache.set(cacheKey, sources, TERMINAL_CACHE_TTL_MS);
       initialLoadDone.current = true;
     } catch (error) {
       console.error('Failed to load lead sources:', error);
     } finally {
-      setLoading(false);
+      if (gen === loadGenRef.current) setLoading(false);
       if (!hasCalledOnLoadComplete.current && onLoadComplete) {
         hasCalledOnLoadComplete.current = true;
         onLoadComplete();
@@ -172,7 +215,7 @@ export default function LeadsBySource({ onLoadComplete }: LeadsBySourceProps = {
   ];
 
   return (
-    <div className="glass-card p-4 sm:p-6 min-w-0 max-w-full overflow-hidden">
+    <div ref={pollRootRef} className="glass-card p-4 sm:p-6 min-w-0 max-w-full overflow-hidden h-full flex flex-col">
       <h3 className="text-base sm:text-lg font-semibold text-gray-900 dark:text-gray-100 mb-4">
         Leads by Source
         <span className="text-xs sm:text-sm font-normal text-gray-500 dark:text-gray-400 ml-1 sm:ml-2">({dateRange ? rangeTitle(dateRange.range) : 'Last 30d'})</span>

@@ -37,19 +37,19 @@ export const VALID_TAB_IDS: TabId[] = [
 ];
 
 export const TAB_DISPLAY_NAMES: Record<string, string> = {
-  terminal: 'Terminal',
+  terminal: 'Home',
   pipeline: 'Pipeline',
   finances: 'Finances',
   funnels: 'Funnels',
-  content_studio: 'Marketing Intel',
-  call_library: 'Sales Data',
+  content_studio: 'Marketing',
+  call_library: 'Sales',
   kpi_command_center: 'Team KPIs',
   resources: 'Resources',
   integrations: 'Integrations',
   owner: 'Owner',
   calcom: 'Calendar',
   intelligence: 'Intelligence',
-  sweep_setter: 'SWEEP Setter',
+  sweep_setter: 'Conversations',
   automations: 'Automations',
   settings: 'Settings',
   org_portal: 'Org Portal',
