@@ -17,6 +17,8 @@ interface FunnelSnapshotPickerProps {
   funnelId: string | null;
   /** What the select's "no snapshot" option means in this view. */
   noneLabel: string;
+  /** Label in front of the select. Defaults to "Compare to". */
+  label?: string;
   onChange: (scenario: FunnelSimulatorScenario | null) => void;
   /** Bump after saving a snapshot elsewhere so the list refreshes. */
   refreshKey?: number;
@@ -59,6 +61,7 @@ export default function FunnelSnapshotPicker({
   mode,
   funnelId,
   noneLabel,
+  label = 'Compare to',
   onChange,
   refreshKey = 0,
   preferId,
@@ -108,14 +111,14 @@ export default function FunnelSnapshotPicker({
 
   return (
     <div className="flex flex-wrap items-center gap-1.5">
-      <label className="text-[11px] text-gray-500 dark:text-gray-400" htmlFor={selectId}>
-        Compare to
+      <label className="text-xs text-gray-500 dark:text-gray-400" htmlFor={selectId}>
+        {label}
       </label>
       <select
         id={selectId}
         value={activeId}
         onChange={(e) => select(e.target.value, rows)}
-        className="rounded-md border border-gray-300 dark:border-white/10 bg-white/80 dark:bg-black/30 px-2 py-1 text-[11px] text-gray-800 dark:text-gray-100 max-w-[12rem]"
+        className="rounded-md border border-gray-300 dark:border-white/10 bg-white/80 dark:bg-black/30 px-2 py-1 text-xs text-gray-800 dark:text-gray-100 max-w-[12rem]"
       >
         <option value="">{noneLabel}</option>
         {rows.map((r) => (
