@@ -143,6 +143,12 @@ export function SnapshotVerdict({
             note="Your whole ad account's real results, last 4 weeks (not just this funnel)"
             advice={now}
           />
+          {r?.recommended_expected_profit != null ? (
+            <p className="text-xs text-gray-500 dark:text-gray-400">
+              Profit here is for the whole business and includes recurring revenue, so it can stay positive even when
+              ads bring back $0.
+            </p>
+          ) : null}
           {plan ? <AdviceBlock title="If this snapshot comes true" note="Based on the numbers below" advice={plan} /> : null}
           {readiness && !readiness.configured ? (
             <p className="text-xs text-amber-700 dark:text-amber-300">
@@ -158,11 +164,7 @@ export function SnapshotVerdict({
           <Stat
             label="Suggested spend"
             value={r?.recommended_daily_spend != null ? `${usd0(r.recommended_daily_spend)}/day` : '—'}
-            sub={
-              r?.recommended_expected_profit != null
-                ? `${usd0(r.recommended_expected_profit)}/mo business profit, recurring revenue included`
-                : undefined
-            }
+            sub={r?.recommended_expected_profit != null ? `${usd0(r.recommended_expected_profit)}/mo profit` : undefined}
           />
           <Stat
             label="If it goes badly"
