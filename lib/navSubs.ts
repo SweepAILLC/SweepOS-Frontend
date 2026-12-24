@@ -29,3 +29,10 @@ export function parsePortalSection(raw: unknown): PortalSection {
   const v = Array.isArray(raw) ? raw[0] : raw;
   return v === 'learning' || v === 'book_call' || v === 'roadmap' ? v : 'roadmap';
 }
+
+/** Home (`?tab=terminal&sub=`): Overview is the default and has no sub in the URL. */
+export type HomeSub = 'overview' | 'money' | 'bookings';
+export function parseHomeSub(raw: unknown): HomeSub {
+  const v = typeof raw === 'string' ? raw : Array.isArray(raw) ? raw[0] : '';
+  return v === 'money' || v === 'bookings' ? v : 'overview';
+}

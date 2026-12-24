@@ -1722,7 +1722,12 @@ class ApiClient {
     this.client.interceptors.response.use(
       (response) => {
         const method = (response.config?.method || 'get').toLowerCase();
-        if (method !== 'get' && method !== 'head') this.meCache = null;
+        if (method !== 'get' && method !== 'head') {
+          this.meCache = null;
+          // Contact writes, and connecting or disconnecting a Brevo account, change the answers.
+          const url = response.config?.url || '';
+          if (url.includes('/integrations/brevo/') || url.includes('/oauth/brevo/')) this.brevoContactCache.clear();
+        }
         return response;
       },
       (error: AxiosError) => {
@@ -1812,7 +1817,11 @@ class ApiClient {
   async getCurrentUser() {
     const token = Cookies.get('access_token');
     const c = this.meCache;
-    if (c && c.token === token && Date.now() - c.at < 5000) return c.promise;
+    // About 16 screens read /auth/me on mount, so a 5 s window refetched it on nearly every
+    // tab switch. 60 s is safe: the entry is keyed to the token (an org switch issues a new
+    // one), any write this session makes clears it (see the interceptor), and the backend
+    // enforces roles on every request whatever the UI last read.
+    if (c && c.token === token && Date.now() - c.at < 60_000) return c.promise;
     const promise = withRetry(async () => {
       const response = await this.client.get('/auth/me');
       return response.data;
@@ -3441,15 +3450,6 @@ class ApiClient {
     return response.data;
   }
 
-  /** Same shape as getCalendarSalesCloseRate; all orgs combined (admin only). Owner Health tab KPI. */
-  async getPlatformCalendarSalesCloseRate() {
-    const response = await this.client.get('/integrations/calendar/platform-sales-close-rate');
-    return response.data as {
-      all_time: { total_sales_calls: number; closed_count: number; close_rate_pct: number };
-      last_30d: { total_sales_calls: number; closed_count: number; close_rate_pct: number };
-    };
-  }
-
   /** Monthly show-up % vs sales close % for the current org (Calendar tab). */
   async getCalendarMonthlyCoachingMetrics() {
     const response = await this.client.get('/clients/calendar/monthly-coaching-metrics');
@@ -3831,18 +3831,35 @@ class ApiClient {
     return response.data;
   }
 
-  async getBrevoContactByEmail(email: string) {
-    try {
-      // Use the dedicated endpoint for getting contact by email
-      const response = await this.client.get(`/integrations/brevo/contacts/by-email/${encodeURIComponent(email)}`);
-      return response.data;
-    } catch (error: any) {
-      // 404 means contact doesn't exist, which is fine
-      if (error.response?.status === 404) {
-        return null;
+  // Each lookup goes through to Brevo's API, and the client drawer runs one on every open
+  // (sometimes twice as the client refreshes). Share answers per email for 2 minutes and
+  // share the request in flight; this session's Brevo contact writes clear the cache.
+  private brevoContactCache = new Map<string, { at: number; promise: Promise<unknown> }>();
+
+  /** Pass fresh before a write that depends on whether the contact exists. */
+  async getBrevoContactByEmail(email: string, opts?: { fresh?: boolean }) {
+    // Keyed to the access token too: each org has its own Brevo account, and an org switch
+    // issues a new token.
+    const key = `${Cookies.get('access_token') ?? ''}|${email.trim().toLowerCase()}`;
+    const hit = this.brevoContactCache.get(key);
+    if (!opts?.fresh && hit && Date.now() - hit.at < 120_000) return hit.promise;
+    const promise = (async () => {
+      try {
+        const response = await this.client.get(`/integrations/brevo/contacts/by-email/${encodeURIComponent(email)}`);
+        return response.data;
+      } catch (error) {
+        // 404 means contact doesn't exist, which is fine
+        if ((error as AxiosError).response?.status === 404) {
+          return null;
+        }
+        throw error;
       }
-      throw error;
-    }
+    })();
+    this.brevoContactCache.set(key, { at: Date.now(), promise });
+    promise.catch(() => {
+      if (this.brevoContactCache.get(key)?.promise === promise) this.brevoContactCache.delete(key);
+    });
+    return promise;
   }
 
   async deleteBrevoContact(contactId: number) {

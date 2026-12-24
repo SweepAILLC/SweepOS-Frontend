@@ -30,7 +30,7 @@ const STEP_DEFS: TourStepDef[] = [
     tab: 'terminal',
     title: 'Home',
     description:
-      'Your daily snapshot — cash collected, MRR, upcoming calls, and failed payments, all in one view.',
+      'Your daily snapshot: cash collected, MRR, your KPIs and your next calls. Money and Bookings hold payments and the full calendar.',
   },
   {
     tab: 'pipeline',

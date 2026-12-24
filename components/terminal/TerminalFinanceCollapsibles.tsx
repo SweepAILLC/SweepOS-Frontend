@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/router';
 import { apiClient } from '@/lib/api';
 import { setPipelineGridIntent } from '@/lib/pipelineStore';
@@ -110,7 +110,9 @@ function cappedFinanceTableMaxPx(
   if (rowCount <= 0) return undefined;
   const natural = financeTableBodyHeightPx(rowCount, rowPx);
   if (canUnrollAll) return undefined;
-  return Math.min(natural, rowCapPx);
+  // Cap only lists longer than the cap (they scroll). Capping a short list at its estimated
+  // height clipped rows that render taller than the estimate (two-line customer cells).
+  return natural > rowCapPx ? rowCapPx : undefined;
 }
 
 function financeTableWrapProps(maxPx: number | undefined, rowCount: number, rowPx: number) {
@@ -188,7 +190,13 @@ export default function TerminalFinanceCollapsibles({
 
   const pageSize = 50;
 
+  // Each load takes a generation number; a response from an older load (an earlier date
+  // range that finished late) is dropped, so a range never shows another range's rows.
+  const failedGenRef = useRef(0);
+  const paymentsGenRef = useRef(0);
+
   const loadFailed = useCallback(async () => {
+    const gen = ++failedGenRef.current;
     setFailedLoading(true);
     try {
       const [start, end] = windowKey.split('~');
@@ -196,6 +204,7 @@ export default function TerminalFinanceCollapsibles({
         start: start || undefined,
         end,
       });
+      if (gen !== failedGenRef.current) return;
       const arr = Array.isArray(response) ? response : [];
       setFailedPayments(
         arr.map((payment: Record<string, unknown>) => ({
@@ -212,13 +221,14 @@ export default function TerminalFinanceCollapsibles({
         }))
       );
     } catch {
-      setFailedPayments([]);
+      if (gen === failedGenRef.current) setFailedPayments([]);
     } finally {
-      setFailedLoading(false);
+      if (gen === failedGenRef.current) setFailedLoading(false);
     }
   }, [windowKey]);
 
   const loadPayments = useCallback(async (page = 1, append = false) => {
+    const gen = ++paymentsGenRef.current;
     setPaymentsLoading(true);
     try {
       const [start, end] = windowKey.split('~');
@@ -226,15 +236,16 @@ export default function TerminalFinanceCollapsibles({
         start: start || undefined,
         end,
       });
+      if (gen !== paymentsGenRef.current) return;
       const rows = Array.isArray(data) ? data : [];
       const sorted = [...rows].sort((a, b) => (b.created_at || 0) - (a.created_at || 0));
       setPayments((prev) => (append ? [...prev, ...sorted] : sorted));
       setPaymentsHasMore(rows.length === pageSize);
       setPaymentsPage(page);
     } catch {
-      if (!append) setPayments([]);
+      if (!append && gen === paymentsGenRef.current) setPayments([]);
     } finally {
-      setPaymentsLoading(false);
+      if (gen === paymentsGenRef.current) setPaymentsLoading(false);
     }
   }, [windowKey]);
 
@@ -495,7 +506,8 @@ export default function TerminalFinanceCollapsibles({
   );
 
   return (
-    <div className="flex flex-col gap-3 min-w-0">
+    // Home → Money gives these the full width: stacked, or side by side on very wide screens.
+    <div className="grid grid-cols-1 2xl:grid-cols-2 gap-4 sm:gap-6 items-start min-w-0">
       <details className="group glass-card overflow-hidden min-w-0" open>
         <summary className="cursor-pointer select-none list-none flex items-center gap-2 p-3 sm:p-4 min-w-0 shrink-0">
           <span className={sectionToggleClass}>{sectionChevron}</span>

@@ -266,9 +266,9 @@ function CallsDashboard() {
               sub={`${t.closed} closed · ${t.not_closed} didn't`}
             />
             <Stat
-              label="Close rate"
+              label="Closed on call"
               value={t.close_rate == null ? '—' : `${Math.round(t.close_rate * 100)}%`}
-              sub={t.avg_call_score == null ? undefined : `Avg call score ${Math.round(t.avg_call_score)}`}
+              sub={`AI read of ${t.sales_calls} analyzed call${t.sales_calls === 1 ? '' : 's'}${t.avg_call_score == null ? '' : ` · avg score ${Math.round(t.avg_call_score)}`}`}
             />
             <Stat
               label="Objections on lost calls"

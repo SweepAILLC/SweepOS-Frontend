@@ -150,11 +150,16 @@ function SweepSetterTabInner() {
   }, [load]);
 
   const waiting = status?.status === 'provisioning' || status?.status === 'failed';
+  // Only a visible tab re-checks. A failed setup is retried by the worker every 10 minutes
+  // (FAILED_REFRESH_EVERY), so it is checked once a minute rather than every 15 s.
+  const pollMs = status?.status === 'failed' ? 60_000 : PROVISIONING_POLL_MS;
   useEffect(() => {
     if (!waiting) return;
-    const id = window.setInterval(() => void load(), PROVISIONING_POLL_MS);
+    const id = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void load();
+    }, pollMs);
     return () => window.clearInterval(id);
-  }, [waiting, load]);
+  }, [waiting, pollMs, load]);
 
   const startDemo = useCallback(async () => {
     await apiClient.startSweepSetterDemo();

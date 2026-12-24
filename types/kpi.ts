@@ -181,6 +181,8 @@ export interface KpiSnapshotCard {
   tier: KpiTier | null;
   /** Parts of a summed card — Total Leads: { conversations, inbound, paid }. */
   breakdown?: Record<string, number> | null;
+  /** Totals behind a ratio card: { numerator, denominator }. */
+  parts?: { numerator: number; denominator: number } | null;
 }
 
 export interface KpiSnapshotSeriesPoint {

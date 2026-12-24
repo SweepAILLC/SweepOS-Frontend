@@ -4,6 +4,7 @@ import { useRouter } from 'next/router';
 import dynamic, { type DynamicOptionsLoadingProps } from 'next/dynamic';
 import type IntelligenceSetupModalComponent from '@/components/intelligence/IntelligenceSetupModal';
 import { apiClient } from '@/lib/api';
+import { useVisiblePoll } from '@/lib/useVisiblePoll';
 import Navbar, { type TabId } from '@/components/ui/Navbar';
 import { useSidebar } from '@/contexts/SidebarContext';
 import PipelineNotificationBell from '@/components/pipeline/PipelineNotificationBell';
@@ -235,26 +236,26 @@ export default function Dashboard() {
     if (activeTab === 'pipeline') setPipelineMounted(true);
   }, [activeTab]);
 
-  // Lightweight poll for awaiting-approval automation jobs so the navbar badge stays fresh
+  // Lightweight poll for awaiting-approval automation jobs so the navbar badge stays fresh.
+  // Every open tab of every user runs it, so it pauses while the tab is hidden and catches up
+  // when the tab is shown again.
+  const automationsBadgeMountedRef = useRef(true);
   useEffect(() => {
-    let cancelled = false;
-    const refresh = async () => {
-      try {
-        const health = await apiClient.getAutomationDispatcherHealth();
-        if (!cancelled) {
-          setAutomationsAwaitingApproval(health?.awaiting_approval || 0);
-        }
-      } catch {
-        if (!cancelled) setAutomationsAwaitingApproval(0);
-      }
-    };
-    refresh();
-    const id = setInterval(refresh, 30000);
+    automationsBadgeMountedRef.current = true;
     return () => {
-      cancelled = true;
-      clearInterval(id);
+      automationsBadgeMountedRef.current = false;
     };
   }, []);
+  useVisiblePoll(async () => {
+    try {
+      const health = await apiClient.getAutomationDispatcherHealth();
+      if (automationsBadgeMountedRef.current) {
+        setAutomationsAwaitingApproval(health?.awaiting_approval || 0);
+      }
+    } catch {
+      if (automationsBadgeMountedRef.current) setAutomationsAwaitingApproval(0);
+    }
+  }, 30000);
 
   useEffect(() => {
     let isMounted = true;
@@ -530,6 +531,8 @@ export default function Dashboard() {
           // Keep ?sub=… for Sales Data (Sales Dashboard | Call Library) and the &call=… preselect.
         } else if (tabValue === 'sweep_setter' && typeof router.query.thread === 'string') {
           // Keep ?thread=<id> for the inbox (evidence chips link to a DM thread); the inbox clears it.
+        } else if (tabValue === 'terminal' && (subParam === 'money' || subParam === 'bookings')) {
+          // Keep ?sub=money|bookings for Home's sections.
         } else if (tabValue === 'org_portal' && subParam) {
           // Keep ?sub=roadmap|learning|book_call for the consulting Program.
         } else {
@@ -749,7 +752,7 @@ export default function Dashboard() {
         >
         {activeTab === 'terminal' && (
           hasTabAccess('terminal') ? (
-            <TerminalDashboard showPriorities={showTerminalPriorities} />
+            <TerminalDashboard showPriorities={showTerminalPriorities} canOpenSales={hasTabAccess('call_library')} />
           ) : (
             <RestrictedTabView tabName="terminal" />
           )
