@@ -132,16 +132,6 @@ export default function KpiCommandCenterPanel({
   const hasLoadedOnce = React.useRef(false);
   const syncOnNextLoad = React.useRef(true);
 
-  const [rangeStart, setRangeStart] = useState(() => toYmd(startOfMonth(new Date())));
-  const [rangeEnd, setRangeEnd] = useState(() => toYmd(endOfMonth(new Date())));
-  // Organic calendar rep filter: null = everyone (org day = org row + all team EODs),
-  // else that rep's own EOD rows — their logging pattern and consistency.
-  const [repFilter, setRepFilter] = useState<string | null>(null);
-  const [salesReps, setSalesReps] = useState<TeamMember[]>([]);
-
-  const visibleMonth = useMemo(() => monthFromYmd(rangeEnd), [rangeEnd]);
-  const visibleWindowLabel = monthTitle(visibleMonth.year, visibleMonth.month);
-
   // Funnels → Organic: the Funnels tab's date range (header picker) drives this panel —
   // entries, calendar months, grid, flags and team cards. No month arrows of its own.
   const pageDateRange = useOptionalDateRange();
@@ -150,6 +140,18 @@ export default function KpiCommandCenterPanel({
   // backend caps open ranges to; the toolbar shows the real dates. (Funnels never sends one.)
   const pageStart = pageRange ? pageRange.start ?? addDays(pageRange.end, -364) : null;
   const pageEnd = pageRange ? pageRange.end : null;
+  // Start from the page range when there is one, so the first load asks for the right window
+  // (starting from the calendar month fired every request twice).
+  const [rangeStart, setRangeStart] = useState(() => pageStart ?? toYmd(startOfMonth(new Date())));
+  const [rangeEnd, setRangeEnd] = useState(() => pageEnd ?? toYmd(endOfMonth(new Date())));
+  // Organic calendar rep filter: null = everyone (org day = org row + all team EODs),
+  // else that rep's own EOD rows — their logging pattern and consistency.
+  const [repFilter, setRepFilter] = useState<string | null>(null);
+  const [salesReps, setSalesReps] = useState<TeamMember[]>([]);
+
+  const visibleMonth = useMemo(() => monthFromYmd(rangeEnd), [rangeEnd]);
+  const visibleWindowLabel = monthTitle(visibleMonth.year, visibleMonth.month);
+
   useEffect(() => {
     if (!pageStart || !pageEnd) return;
     setRangeStart(pageStart);
@@ -201,16 +203,12 @@ export default function KpiCommandCenterPanel({
     else setSoftUpdating(true);
     setError(null);
     try {
-      const [ents, rolls, bench] = await Promise.all([
-        apiClient.getKpiEntries({
-          start: requestedStart,
-          end: requestedEnd,
-          sync: shouldSync,
-          ...(repFilter ? { rep_user_id: repFilter } : {}),
-        }),
-        apiClient.getKpiRollups(18),
-        apiClient.getKpiBenchmarks(),
-      ]);
+      const ents = await apiClient.getKpiEntries({
+        start: requestedStart,
+        end: requestedEnd,
+        sync: shouldSync,
+        ...(repFilter ? { rep_user_id: repFilter } : {}),
+      });
       if (gen !== loadGen.current) return;
       // Keep a cross-month cache so compare / month nav stays painted; replace only
       // the requested window with server truth (clear stale days in that window).
@@ -228,8 +226,6 @@ export default function KpiCommandCenterPanel({
           a.entry_date.localeCompare(b.entry_date)
         );
       });
-      setRollups(rolls);
-      setBenchmarks(bench);
       hasLoadedOnce.current = true;
 
       // After a fast (sync=false) nav fetch, reconcile live fields in the background
@@ -278,6 +274,25 @@ export default function KpiCommandCenterPanel({
     }
   }, [rangeStart, rangeEnd, repFilter]);
 
+  // Monthly rollups and benchmarks don't depend on the date range: load them on open and on
+  // Refresh, not on every range change.
+  const rangeIndependentGen = React.useRef(0);
+  const [rangeIndependentError, setRangeIndependentError] = useState<string | null>(null);
+  const loadRangeIndependent = useCallback(async () => {
+    const gen = ++rangeIndependentGen.current;
+    try {
+      const [rolls, bench] = await Promise.all([apiClient.getKpiRollups(18), apiClient.getKpiBenchmarks()]);
+      if (gen !== rangeIndependentGen.current) return;
+      setRollups(rolls);
+      setBenchmarks(bench);
+      setRangeIndependentError(null);
+    } catch (err: unknown) {
+      if (gen !== rangeIndependentGen.current) return;
+      // Its own slot, so a later range load's setError(null) doesn't hide this failure.
+      setRangeIndependentError(formatApiError(err, 'Failed to load monthly totals and benchmarks'));
+    }
+  }, []);
+
   const loadAutopopStatus = useCallback(async () => {
     try {
       const status = await apiClient.getKpiAutopopulateStatus();
@@ -307,10 +322,15 @@ export default function KpiCommandCenterPanel({
 
   const forceReload = useCallback(() => {
     syncOnNextLoad.current = true;
+    void loadRangeIndependent();
     void loadCore().then(() => {
       void loadFlags();
     });
-  }, [loadCore, loadFlags]);
+  }, [loadCore, loadFlags, loadRangeIndependent]);
+
+  useEffect(() => {
+    void loadRangeIndependent();
+  }, [loadRangeIndependent]);
 
   useEffect(() => {
     void loadCore();
@@ -523,9 +543,9 @@ export default function KpiCommandCenterPanel({
         </button>
       </div>
 
-      {error && (
+      {(error || rangeIndependentError) && (
         <div className="rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-200 flex flex-wrap items-center justify-between gap-2">
-          <span>{error}</span>
+          <span>{error || rangeIndependentError}</span>
           <button
             type="button"
             onClick={() => forceReload()}
@@ -688,6 +708,7 @@ export default function KpiCommandCenterPanel({
           });
           void loadCore();
           void loadFlags();
+          void loadRangeIndependent();
         }}
       />
     </div>
