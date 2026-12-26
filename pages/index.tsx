@@ -10,6 +10,7 @@ import { useSidebar } from '@/contexts/SidebarContext';
 import PipelineNotificationBell from '@/components/pipeline/PipelineNotificationBell';
 import { DateRangeProvider } from '@/contexts/DateRangeContext';
 import RestrictedTabView from '@/components/ui/RestrictedTabView';
+import PortalCtaNoticeBanner from '@/components/portal/PortalCtaNoticeBanner';
 import { parsePortalSection, parseSalesDataSub } from '@/lib/navSubs';
 import { peekPendingSopLink } from '@/lib/sopLink';
 import type { ConsultingTier } from '@/types/admin';
@@ -758,6 +759,7 @@ export default function Dashboard() {
           activeTab === 'call_library' && salesDataSub === 'library' ? callLibraryPaddingClass : mainPaddingClass
         }`}
       >
+        <PortalCtaNoticeBanner />
         {/* One page container for every tab: same padding and left edge. Only the Pipeline
             board, which scrolls sideways, uses the full width on very wide screens. */}
         <main
