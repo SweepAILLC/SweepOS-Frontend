@@ -45,5 +45,7 @@ export interface SweepSetterDashboard {
   handed_off: number;
   ai_usage: SweepSetterAiUsage | null;
   /** partner = this org's setter; closeloop / sample = owner preview. */
-  source: 'partner' | 'closeloop' | 'sample';
+  // none = nothing connected (owner preview): every number is zero. sample is the
+  // pre-Dec-2026 owner preview, kept so an older backend still type-checks.
+  source: 'partner' | 'closeloop' | 'none' | 'sample';
 }

@@ -186,7 +186,12 @@ export default function SweepSetterDashboard({
 
       {linkError ? <p className="text-xs text-red-500">{linkError}</p> : null}
 
-      {data?.source === 'sample' ? (
+      {data?.source === 'none' ? (
+        <p className="text-xs text-gray-500 dark:text-gray-400">
+          Nothing connected. Numbers appear here once Closeloop is connected (Settings → Integrations) or a SWEEP
+          Setter goes live.
+        </p>
+      ) : data?.source === 'sample' ? (
         <div className="glass-card rounded-xl border border-violet-500/30 p-3 text-sm text-violet-800 dark:text-violet-200">
           Owner preview. This organization has nothing connected, so these are sample numbers.
         </div>
